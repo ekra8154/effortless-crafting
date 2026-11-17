@@ -581,6 +581,15 @@ public final class RecipeButtonNearbyIndicator {
 		guiGraphics.fill(x + 1, y + 1, x + 4, y + 4, inner);
 	}
 
+	/**
+	 * The Label Stand-In Recipes debug mark: a small magenta square in the
+	 * button's top-right corner, away from the dots in the top-left.
+	 */
+	public static void renderStandInMark(net.minecraft.client.gui.GuiGraphics guiGraphics, int x, int y) {
+		guiGraphics.fill(x, y, x + 4, y + 4, 0xFF2A0A2A);
+		guiGraphics.fill(x + 1, y + 1, x + 3, y + 3, 0xFFE040E0);
+	}
+
 	public static void renderDot(GuiGraphics guiGraphics, int x, int y) {
 		int outer = 0xCC8B7B00;
 		int inner = 0xFFFFDD00;
