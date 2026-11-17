@@ -93,7 +93,7 @@ A dot in the corner of each recipe shows at a glance how it can be crafted:
 - **Green dot underneath**: copies of the item already sit in a nearby chest, ready to be pulled out instead of crafted
 - **While queuing**: the dot describes the whole queued amount, not just one craft, so it changes as you scroll past what your inventory can make
 
-The total above the result slot shows how many the queue will craft, and turns orange when your materials can't make all of it. Turn the dots off with **Craftability Indicators**.
+The total above the result slot shows how many you queued. It turns green when nearby chests already hold all of it, so nothing is crafted, and orange when your materials can't make all of it. Turn the dots off with **Craftability Indicators**.
 
 ---
 
@@ -101,7 +101,7 @@ The total above the result slot shows how many the queue will craft, and turns o
 
 - While a recipe is queued, the crafting grid shows exactly which item goes in each slot and how many, up to one full batch. The first batch is then placed exactly as shown.
 - A yellow dot marks items that will come from nearby containers. An orange dot marks items a chain craft will make along the way.
-- The result slot shows how many the craft will actually make, including anything retrieved from nearby chests first.
+- The result slot shows how many you will actually get out of what you queued, across every batch and including anything retrieved from nearby chests first. It stops climbing where the total above it turns orange.
 - The preview is drawn faded in place of the slot's contents, so it works with resource packs that retexture the GUI. Toggle it with **Queue Preview**.
 
 ---
