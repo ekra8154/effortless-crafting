@@ -342,8 +342,23 @@ public final class ReproHarness {
 				}
 				previewScan(client, parts[1], Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
 			}
+			case "standins" -> {
+				if (parts.length > 1 && parts[1].equals("reset")) {
+					StandInRecipes.forgetServerVerdicts();
+				}
+				StandInRecipes.logStatus(client);
+			}
+			case "forgetseen" -> {
+				// A fresh player's world for Discovered: no items seen yet.
+				ReachCraftingConfig.get().forgetExperiencedItemIds();
+				ReachCraftingMod.diag("[repro_harness] forgot experienced items");
+			}
 			case "set" -> {
-				if (parts.length == 3 && parts[1].equals("eject")) {
+				if (parts.length == 3 && parts[1].equals("locked")) {
+					ReachCraftingConfig.LockedRecipes value = ReachCraftingConfig.LockedRecipes.valueOf(parts[2].toUpperCase(java.util.Locale.ROOT));
+					ReachCraftingConfig.get().setLockedRecipes(value);
+					ReachCraftingMod.diag("[repro_harness] set locked_recipes={}", value);
+				} else if (parts.length == 3 && parts[1].equals("eject")) {
 					boolean on = parts[2].equals("on");
 					ReachCraftingConfig.get().setEjectItemsWhenFull(on);
 					ReachCraftingMod.diag("[repro_harness] set eject_items_when_full={}", on);
