@@ -294,9 +294,12 @@ public final class ChainCraftController {
 	}
 
 	private static boolean isSelfReferentialStep(ChainCraftPlan.Step step) {
+		// Same test as the planner's re-dye slots: 26.x re-dye recipes list
+		// every color but the output's, so "accepts its own output" alone let
+		// the server pick the player's red wool slabs for a magenta one.
 		return step != null
 			&& !step.displayStack().isEmpty()
-			&& step.ingredientSummary().acceptedItemIds().contains(itemIdOf(step.displayStack()));
+			&& ChainCraftPlanner.isRedyeRecipe(step.ingredientSummary(), itemIdOf(step.displayStack()));
 	}
 
 	private static String itemIdOf(net.minecraft.world.item.ItemStack stack) {

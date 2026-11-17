@@ -374,7 +374,9 @@ final class RecipeClickExecutor {
 		// colored variants, while the chain executor places the planned base
 		// inputs manually. The single-step plan starts silently, so the UX
 		// matches flat bulk.
-		boolean selfReferentialRecipe = ingredientSummary.acceptedItemIds().contains(resolvedItemId);
+		// 26.x re-dye recipes list every color but the output's, so the
+		// planner's family test is used rather than "accepts its own output".
+		boolean selfReferentialRecipe = ChainCraftPlanner.isRedyeRecipe(ingredientSummary, resolvedItemId);
 		// Yellow-icon contract: yellow means "this click crafts directly", so a
 		// max bulk request on a recipe that is directly craftable right now
 		// (counting nearby stock) drains that direct supply with flat bulk
@@ -391,12 +393,19 @@ final class RecipeClickExecutor {
 		// cache on a cold nearby scan -- the first click after opening a table
 		// then wrongly concluded "direct unsatisfiable -> chain", launching an
 		// expensive cyclic planner search AND dropping into tiny eject batches.
-		// Trust the same signal the indicator shows.
-		// Brought up to date first: the cache refreshes asynchronously off the
-		// tick, and the first click after opening the table (or after a chest
-		// scan moved the nearby counts) otherwise reads the previous state's
-		// sets, which hid every chain sibling from the variant fallback below.
-		ChainCraftabilityCache.refreshNow(minecraft);
+		// Trust the same signal the indicator shows -- brought up to date
+		// first: the cache refreshes asynchronously off the tick, and the
+		// first click after opening the table (or after a chest scan moved
+		// the nearby counts) otherwise reads the previous state's sets, which
+		// hid every chain sibling from the variant fallback below.
+		// Only a click with something missing reads the cache (here and in
+		// the variant fallback below). A chain step's replayed click has its
+		// inputs staged, and forcing the recompute there cost ~570 ms a step
+		// next to a big storage room.
+		if (immediateCraftDeficit.hasMissingIngredients() || deficitReport.hasMissingIngredients()
+			|| (selfReferentialRecipe && AutoCraftController.isBulkModeEnabled())) {
+			ChainCraftabilityCache.refreshNow(minecraft);
+		}
 		boolean directlyCraftableNow = !immediateCraftDeficit.hasMissingIngredients()
 			|| ChainCraftabilityCache.isReachable(selectedRecipe.recipeId());
 		boolean directBulkTakesPriority = (refillableBulkMaxMode
