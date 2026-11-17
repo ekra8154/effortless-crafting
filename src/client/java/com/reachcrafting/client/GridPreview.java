@@ -268,7 +268,9 @@ final class GridPreview {
 		if (!config.enabled() || !config.showGridPreview() || client.player == null || action == null) {
 			return;
 		}
-		Plan plan = computeSafely(client, client.player, client.screen, action, clickCount, allowNearby, autoCraft);
+		// Fresh, not remembered: the commitment is what the first placement
+		// must follow, so it is never at the mercy of a key that missed an input.
+		Plan plan = computeUnremembered(client, client.player, client.screen, action, clickCount, allowNearby, autoCraft);
 		// What the player was shown, which the release's prompts compare to.
 		PromptExpectation.recordPreview(plan);
 		if (plan == null || plan.slots().isEmpty()) {
@@ -550,7 +552,118 @@ final class GridPreview {
 		);
 	}
 
+	/**
+	 * compute, remembered for the inputs it reads. One queue-scroll step
+	 * computed the same preview up to three times: Dynamic Auto Craft weighs
+	 * the inventory and nearby ways (planFor), the queue preview then takes
+	 * one of them, and the button's indicator asks for the inventory way
+	 * again. Like compute, it sets hiddenReason and hiddenCannotCraft on a
+	 * hit as well as a miss.
+	 */
 	private static Plan computeSafely(
+		Minecraft client,
+		LocalPlayer player,
+		Screen screen,
+		RecipeBookClickCapture.HeldRecipeAction action,
+		int clickCount,
+		boolean allowNearby,
+		boolean autoCraft
+	) {
+		if (!remembering) {
+			return computeUnremembered(client, player, screen, action, clickCount, allowNearby, autoCraft);
+		}
+		List<Object> key = computeKey(client, player, screen, action, clickCount, allowNearby, autoCraft);
+		Computed computed = COMPUTE_MEMO.get(key);
+		if (computed == null) {
+			String reasonBefore = hiddenReason;
+			boolean cannotCraftBefore = hiddenCannotCraft;
+			hiddenReason = null;
+			hiddenCannotCraft = false;
+			Plan plan = computeUnremembered(client, player, screen, action, clickCount, allowNearby, autoCraft);
+			computed = new Computed(plan, hiddenReason, hiddenCannotCraft);
+			COMPUTE_MEMO.put(key, computed);
+			hiddenReason = reasonBefore;
+			hiddenCannotCraft = cannotCraftBefore;
+		}
+		// compute only ever sets these (a reason when it hides, cannotCraft
+		// to true), so a remembered result does the same.
+		if (computed.hiddenReason() != null) {
+			hiddenReason = computed.hiddenReason();
+		}
+		if (computed.cannotCraft()) {
+			hiddenCannotCraft = true;
+		}
+		return computed.plan();
+	}
+
+	private record Computed(Plan plan, String hiddenReason, boolean cannotCraft) {
+	}
+
+	/** ReproHarness previewscan's baseline: false computes every time. */
+	static boolean remembering = true;
+
+	static void forgetRemembered() {
+		COMPUTE_MEMO.clear();
+		cachedKey = null;
+	}
+
+	private static final int COMPUTE_MEMO_CAPACITY = 8;
+	private static final Map<List<Object>, Computed> COMPUTE_MEMO = new LinkedHashMap<>(16, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<List<Object>, Computed> eldest) {
+			return size() > COMPUTE_MEMO_CAPACITY;
+		}
+	};
+
+	/** Everything compute reads: the request, the grid and inventory, the nearby view, the modes and settings. */
+	private static List<Object> computeKey(
+		Minecraft client,
+		LocalPlayer player,
+		Screen screen,
+		RecipeBookClickCapture.HeldRecipeAction action,
+		int clickCount,
+		boolean allowNearby,
+		boolean autoCraft
+	) {
+		AbstractContainerMenu menu = player.containerMenu;
+		int gridSlotCount = gridSlotCount(screen);
+		int gridHash = 1;
+		for (int i = 1; i <= gridSlotCount && i < menu.slots.size(); i++) {
+			ItemStack stack = menu.getSlot(i).getItem();
+			gridHash = 31 * gridHash + (stack.isEmpty() ? 0 : Objects.hash(stack.getItem(), stack.getCount()));
+		}
+		ReachCraftingConfig config = ReachCraftingConfig.get();
+		// Retrieve-first and retrieval plans read the cache whether or not
+		// this compute may pull ingredients from it.
+		Object nearbyView = config.cacheContainersForFasterSearch() && client.getCameraEntity() != null
+			? NearbyContainerCache.getReachableView(client.level, client.getCameraEntity(), player.blockInteractionRange())
+			: null;
+		ItemStack displayStack = action.displayStack() != null ? action.displayStack() : ItemStack.EMPTY;
+		return List.of(
+			action.recipeId().index(),
+			action.explicitVariantSelection(),
+			System.identityHashCode(action.collection()),
+			System.identityHashCode(displayStack.getItem()),
+			clickCount,
+			allowNearby,
+			autoCraft,
+			AutoCraftController.isBulkModeEnabled(),
+			AutoCraftController.isEnabled(),
+			ExistingOutputRetrievalController.isEnabled(),
+			// The release predictions bow out while a session runs.
+			ChainCraftController.isActive() || BulkAutoCraftController.isActive()
+				|| BulkChainCraftController.isActive() || RetrieveThenCraftController.isActive(),
+			gridSlotCount,
+			InventoryFingerprint.totals(player),
+			gridHash,
+			nearbyView == null ? 0 : System.identityHashCode(nearbyView),
+			System.identityHashCode(config),
+			System.identityHashCode(client.level),
+			((com.reachcrafting.client.mixin.ClientRecipeBookAccessor) player.getRecipeBook()).getKnown().size()
+		);
+	}
+
+	private static Plan computeUnremembered(
 		Minecraft client,
 		LocalPlayer player,
 		Screen screen,
