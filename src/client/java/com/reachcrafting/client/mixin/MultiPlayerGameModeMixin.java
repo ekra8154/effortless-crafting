@@ -50,6 +50,15 @@ public abstract class MultiPlayerGameModeMixin {
 		boolean useMaxItems,
 		CallbackInfo ci
 	) {
+		// A stand-in for a recipe the player has not unlocked: the server
+		// ignores a place for it, so it is placed by clicks instead (or sent
+		// as the real recipe once that is known). Checked before the enabled
+		// gate: a stand-in id must never reach the server.
+		if (com.reachcrafting.client.StandInRecipes.isStandIn(recipeId)) {
+			ci.cancel();
+			com.reachcrafting.client.StandInRecipes.place(Minecraft.getInstance(), containerId, recipeId, useMaxItems);
+			return;
+		}
 		if (!ReachCraftingConfig.get().enabled()) return;
 		if (!com.reachcrafting.client.PlaceRecipeBudget.permitOrDefer(Minecraft.getInstance(), containerId, recipeId, useMaxItems)) {
 			ci.cancel();
@@ -64,6 +73,7 @@ public abstract class MultiPlayerGameModeMixin {
 		
 		AbstractContainerMenu menu = client.player.containerMenu;
 		if (menu.containerId != containerId) return;
+		com.reachcrafting.client.StandInRecipes.onContainerInput(slotId);
 
 		// DIAGNOSTIC: Log every click on the result slot (slot 0) — crafting only triggers here
 		if (slotId == 0 && com.reachcrafting.client.BulkAutoCraftController.isActive()) {
