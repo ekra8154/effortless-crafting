@@ -453,8 +453,10 @@ final class ChainCraftPlanner {
 				AvailableItemSnapshot.formatCounts(state.counts)
 			);
 		}
+		long probeStart = System.nanoTime();
 		boolean planned = planRecipe(finalCandidate, requestedRecipeCopies, state, new HashSet<>(), true);
 		List<ChainCraftPlan.Step> steps = state.toSteps(allowNearby);
+		noteSlowProbe(probeStart, planned, steps, finalCandidate, requestedRecipeCopies, availableCounts);
 		if (!planned || steps.isEmpty() || (steps.size() <= 1 && !allowSingleStepPlan)) {
 			lastProbeShortOfMaterials = !planned && !planBudgetExhaustedLogged;
 			if (ReachCraftingMod.diagEnabled()) {
@@ -487,6 +489,35 @@ final class ChainCraftPlanner {
 			"planned=true steps=" + steps.size() + " requested=" + requestedRecipeCopies
 		);
 		return Optional.of(new ChainCraftPlan(steps, finalSelection.displayStack(), requestedRecipeCopies));
+	}
+
+	private static long lastSlowProbeLogNanos;
+
+	/**
+	 * One diag line (at most every 5 s) for a probe over 50 ms: how much of
+	 * the attempt budget it spent, the plan it found and what it planned
+	 * from, so a slow chain can be replayed on the test server.
+	 */
+	private void noteSlowProbe(long probeStart, boolean planned, List<ChainCraftPlan.Step> steps,
+			Candidate finalCandidate, int requestedRecipeCopies, Map<String, Integer> availableCounts) {
+		long now = System.nanoTime();
+		if (!ReachCraftingMod.diagEnabled() || now - probeStart < 50_000_000L || now - lastSlowProbeLogNanos < 5_000_000_000L) {
+			return;
+		}
+		lastSlowProbeLogNanos = now;
+		ReachCraftingMod.diag(
+			"[chain_debug] slow_probe ms={} attempts={} budget_exhausted={} planned={} output={} requested={} allow_nearby={} candidates_for_output={} steps={} counts={}",
+			String.format("%.1f", (now - probeStart) / 1e6),
+			PLAN_ATTEMPT_BUDGET - planAttemptsRemaining,
+			planBudgetExhaustedLogged,
+			planned,
+			ContainerUtils.formatStack(finalCandidate.displayStack()),
+			requestedRecipeCopies,
+			allowNearby,
+			recipesByOutput.size(),
+			formatSteps(steps),
+			AvailableItemSnapshot.formatCounts(availableCounts)
+		);
 	}
 
 	private boolean planRecipe(
@@ -1112,15 +1143,24 @@ final class ChainCraftPlanner {
 		for (RecipeDisplayEntry entry : knownRecipes.values()) {
 			addCandidate(index, entry, true);
 		}
-		addSynchronizedRecipeCandidates(index, knownRecipes.keySet());
+		// Displays the book already knows, stand-ins included. A stand-in's id
+		// is not the server's, so skipping by id alone indexed every stand-in
+		// a second time from the server's recipes: twice the candidates per
+		// step, and a 22-step chain (magenta cushion) planned in ~300 ms.
+		Set<Object> knownDisplays = new java.util.HashSet<>();
+		for (RecipeDisplayEntry entry : knownRecipes.values()) {
+			knownDisplays.add(entry.display());
+		}
+		addSynchronizedRecipeCandidates(index, knownRecipes.keySet(), knownDisplays);
 		return Map.copyOf(index);
 	}
 
-	private void addSynchronizedRecipeCandidates(Map<String, List<Candidate>> index, Set<RecipeDisplayId> knownRecipeIds) {
+	private void addSynchronizedRecipeCandidates(Map<String, List<Candidate>> index, Set<RecipeDisplayId> knownRecipeIds, Set<Object> knownDisplays) {
 		if (minecraft.hasSingleplayerServer() && minecraft.getSingleplayerServer() != null) {
 			int added = addRecipeHolderCandidates(
 				index,
 				knownRecipeIds,
+				knownDisplays,
 				minecraft.getSingleplayerServer().getRecipeManager().getRecipes()
 			);
 			ReachCraftingMod.diag("[chain_debug] integrated_recipe_index added={}", added);
@@ -1135,6 +1175,7 @@ final class ChainCraftPlanner {
 		int added = addRecipeHolderCandidates(
 			index,
 			knownRecipeIds,
+			knownDisplays,
 			recipeManager.getSynchronizedRecipes().recipes()
 		);
 		ReachCraftingMod.diag("[chain_debug] synced_recipe_index added={}", added);
@@ -1143,6 +1184,7 @@ final class ChainCraftPlanner {
 	private int addRecipeHolderCandidates(
 		Map<String, List<Candidate>> index,
 		Set<RecipeDisplayId> knownRecipeIds,
+		Set<Object> knownDisplays,
 		Iterable<RecipeHolder<?>> recipes
 	) {
 		int displayIndex = 0;
@@ -1151,7 +1193,7 @@ final class ChainCraftPlanner {
 			Recipe<?> recipe = holder.value();
 			for (Object display : recipe.display()) {
 				RecipeDisplayId displayId = new RecipeDisplayId(displayIndex++);
-				if (!(recipe instanceof CraftingRecipe) || knownRecipeIds.contains(displayId)) {
+				if (!(recipe instanceof CraftingRecipe) || knownRecipeIds.contains(displayId) || knownDisplays.contains(display)) {
 					continue;
 				}
 				if (!(display instanceof ShapedCraftingRecipeDisplay) && !(display instanceof ShapelessCraftingRecipeDisplay)) {

@@ -8,6 +8,7 @@
 		"AbstractRecipeBookScreenAccessor",
 		"BiomeManagerAccessor",
 		"ClientRecipeBookAccessor",
+		"ClientRecipeBookMixin",
 		"EditBoxAccessor",
 		"KeyMappingAccessor",
 		"MinecraftInteractionBlockMixin",
