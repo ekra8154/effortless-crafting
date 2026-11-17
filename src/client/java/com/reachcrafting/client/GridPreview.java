@@ -62,8 +62,10 @@ final class GridPreview {
 	 *     empty pattern cell), in RecipeIngredientSummary order - exactly what
 	 *     ManualRecipePlacer.placeCrafts takes
 	 * @param copies per-slot count of the first batch (0 when nothing is crafted)
-	 * @param result what the result slot shows: the batch's output plus
-	 *     retrieve-first's haul, i.e. what this release really produces
+	 * @param result what the result slot shows: everything the release
+	 *     produces within the queued amount (all batches' output plus
+	 *     retrieve-first's haul), so it stops climbing where the queued total
+	 *     turns orange
 	 * @param retrievedItems the part of result that comes from containers
 	 * @param shortOfRequest the plan cannot make everything the queue asks
 	 *     for; RecipeOutputCounter turns the queued total orange
@@ -289,6 +291,16 @@ final class GridPreview {
 	static boolean isCurrentShortOfRequest(Minecraft client) {
 		Plan plan = queuedPlan(client);
 		return plan != null ? plan.shortOfRequest() : currentCannotCraft;
+	}
+
+	/**
+	 * RecipeOutputCounter: the release only retrieves (Retrieval Mode, a
+	 * retrieval-only entry, or retrieve-first covering the whole queue) and
+	 * crafts nothing. Independent of the Queue Preview setting.
+	 */
+	static boolean isCurrentRetrievalOnly(Minecraft client) {
+		Plan plan = queuedPlan(client);
+		return plan != null && plan.copies() == 0 && plan.retrievedItems() > 0;
 	}
 
 	static void clearCommitment() {
@@ -880,8 +892,10 @@ final class GridPreview {
 	}
 
 	/**
-	 * Sizes the result slot to what the release produces (the batch, plus
-	 * retrieve-first's haul) and flags when that falls short of the request.
+	 * Sizes the result slot to what the release produces (every batch it can
+	 * make within the request, plus retrieve-first's haul) and flags when
+	 * that falls short of the request. The grid cells still show only the
+	 * first batch, which is what gets placed.
 	 * plan.result() comes in as one craft's output. Retrieve-first's haul is
 	 * added when it is the same item the craft makes (a retrieval can settle
 	 * on another variant, which has no slot of its own to show in).
@@ -906,19 +920,20 @@ final class GridPreview {
 		int retrievedItems = retrieved.retrievedItems() > 0 && ItemStack.isSameItemSameComponents(perCraft, retrieved.retrieveStack())
 			? retrieved.retrievedItems()
 			: 0;
+		int expectedCrafts = Math.min(Math.max(achievableCopies, 0), Math.max(requestedCopies, 1));
 		int requestedItems = Math.max(requestedCopies, 1) * outputPerCraft + retrievedItems;
-		int achievableItems = Math.min(Math.max(achievableCopies, 0), Math.max(requestedCopies, 1)) * outputPerCraft + retrievedItems;
+		int achievableItems = expectedCrafts * outputPerCraft + retrievedItems;
 		return new Plan(
 			plan.recipeId(),
 			plan.summary(),
 			plan.slotItemIds(),
 			plan.copies(),
 			plan.slots(),
-			perCraft.copyWithCount(plan.copies() * outputPerCraft + retrievedItems),
+			perCraft.copyWithCount(achievableItems),
 			plan.chain(),
 			retrievedItems,
 			flagShort && achievableItems < requestedItems,
-			Math.min(Math.max(achievableCopies, 0), Math.max(requestedCopies, 1))
+			expectedCrafts
 		);
 	}
 

@@ -16,6 +16,8 @@ public final class RecipeOutputCounter {
 	private static final int QUEUED_COLOR = 0xFFF2D15B;
 	/** Queued total the queue preview says cannot all be made. */
 	private static final int QUEUED_SHORT_COLOR = 0xFFFF8800;
+	/** Queued total that nearby containers cover with no crafting (the indicators' retrieval green). */
+	private static final int QUEUED_RETRIEVAL_COLOR = 0xFF43C567;
 	private static final int SHADOW_COLOR = 0xFF000000;
 
 	private RecipeOutputCounter() {
@@ -90,7 +92,9 @@ public final class RecipeOutputCounter {
 		// 4. Render
 		int color = !includesQueued
 			? TEXT_COLOR
-			: GridPreview.isCurrentShortOfRequest(minecraft) ? QUEUED_SHORT_COLOR : QUEUED_COLOR;
+			: GridPreview.isCurrentShortOfRequest(minecraft) ? QUEUED_SHORT_COLOR
+			: GridPreview.isCurrentRetrievalOnly(minecraft) ? QUEUED_RETRIEVAL_COLOR
+			: QUEUED_COLOR;
 		renderCount(guiGraphics, minecraft.font, displayCount, slot.x, slot.y, color);
 	}
 
