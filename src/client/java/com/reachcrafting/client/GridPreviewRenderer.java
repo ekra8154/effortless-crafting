@@ -58,11 +58,11 @@ public final class GridPreviewRenderer {
 		ItemStack ghost;
 		GridPreview.Source source = GridPreview.Source.INVENTORY;
 		if (resultSlot) {
+			// No dot: the dots say where an ingredient comes from, and the
+			// result is not one. It used to take the yellow dot when part of
+			// it was retrieved, which then showed only on a retrieval, where
+			// nothing is crafted, and never on a craft from nearby materials.
 			ghost = plan.result();
-			if (plan.retrievedItems() > 0) {
-				// Some of the result comes out of containers, not the craft.
-				source = GridPreview.Source.NEARBY;
-			}
 		} else {
 			GridPreview.PreviewSlot previewSlot = plan.slotAt(slot.index);
 			// A grid cell outside the new pattern will be empty after the
