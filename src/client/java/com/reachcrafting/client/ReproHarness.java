@@ -335,6 +335,13 @@ public final class ReproHarness {
 				NearbyContainerDryRun.startCacheWarmup("harness");
 				ReachCraftingMod.diag("[repro_harness] cache warmup started");
 			}
+			case "previewscan" -> {
+				if (parts.length < 4) {
+					ReachCraftingMod.LOGGER.warn("[repro_harness] previewscan requires <item> <from> <to>");
+					return;
+				}
+				previewScan(client, parts[1], Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+			}
 			case "set" -> {
 				if (parts.length == 3 && parts[1].equals("eject")) {
 					boolean on = parts[2].equals("on");
@@ -587,6 +594,78 @@ public final class ReproHarness {
 			}
 		}
 		ReachCraftingMod.LOGGER.warn("[repro_harness] no recipe collection found for {}", itemId);
+	}
+
+	/**
+	 * Replays a queue scroll over from..to: for each count, the computes one
+	 * scroll step runs for a queued Alt craft (Dynamic Auto Craft weighing
+	 * its ways, the queue preview, the indicator's inventory way for a chain
+	 * that may use containers). Runs the range with GridPreview's and the
+	 * chain planner's remembering off, then on, twice each, alternating so
+	 * neither side gets all the JIT warm-up. Logs one preview_scan line per
+	 * run; digest must match across runs, or remembering changed an answer.
+	 */
+	private static void previewScan(Minecraft client, String itemId, int from, int to) {
+		if (!(client.gui.screen() instanceof CraftingScreen)) {
+			ReachCraftingMod.LOGGER.warn("[repro_harness] previewscan needs an open crafting table");
+			return;
+		}
+		ContextMap context = SlotDisplayContext.fromLevel(client.level);
+		for (RecipeCollection collection : client.player.getRecipeBook().getCollections()) {
+			for (RecipeDisplayEntry entry : collection.getRecipes()) {
+				ItemStack stack = RecipeVariantResolver.resolveDisplayStack(entry.display(), context);
+				if (stack.isEmpty() || !itemId.equals(stack.getItem().builtInRegistryHolder().key().identifier().toString())) {
+					continue;
+				}
+				ExistingOutputRetrievalController.setEnabled(false);
+				RecipeBookClickCapture.HeldRecipeAction action = new RecipeBookClickCapture.HeldRecipeAction(
+					entry.id(), collection, stack, InputConstants.MOUSE_BUTTON_LEFT, false);
+				for (int run = 0; run < 4; run++) {
+					scanOnce(client, action, from, to, run % 2 == 1);
+				}
+				ReachCraftingMod.diag("[repro_harness] preview_scan done item={}", itemId);
+				return;
+			}
+		}
+		ReachCraftingMod.LOGGER.warn("[repro_harness] no recipe collection found for {}", itemId);
+	}
+
+	private static void scanOnce(Minecraft client, RecipeBookClickCapture.HeldRecipeAction action, int from, int to, boolean remembering) {
+		ChainCraftPlanner.remembering = remembering;
+		GridPreview.remembering = remembering;
+		ChainCraftPlanner.forgetRemembered();
+		GridPreview.forgetRemembered();
+		int probesBefore = ChainCraftPlanner.probesRun;
+		long worstNanos = 0;
+		long digest = 17;
+		int lastResult = -1;
+		boolean lastShort = false;
+		long startNanos = System.nanoTime();
+		try {
+			for (int count = from; count <= to; count++) {
+				long stepNanos = System.nanoTime();
+				boolean allowNearby = DynamicAutoCraft.allowNearby(client, action, count, false);
+				GridPreview.Plan plan = GridPreview.planFor(client, action, count, allowNearby, true);
+				if (plan != null && plan.chain() && allowNearby) {
+					GridPreview.planFor(client, action, count, false, true);
+				}
+				worstNanos = Math.max(worstNanos, System.nanoTime() - stepNanos);
+				lastResult = plan == null ? -1 : plan.result().getCount();
+				lastShort = plan != null && plan.shortOfRequest();
+				digest = digest * 31 + java.util.Objects.hash(count, allowNearby, lastResult, lastShort,
+					plan == null ? null : plan.slotItemIds(), plan == null ? 0 : plan.copies(), plan != null && plan.chain());
+			}
+		} finally {
+			ChainCraftPlanner.remembering = true;
+			GridPreview.remembering = true;
+		}
+		int steps = to - from + 1;
+		double totalMs = (System.nanoTime() - startNanos) / 1_000_000.0;
+		ReachCraftingMod.diag(
+			"[repro_harness] preview_scan remembering={} steps={} probes={} total_ms={} avg_ms={} worst_ms={} last_result={} last_short={} digest={}",
+			remembering, steps, ChainCraftPlanner.probesRun - probesBefore,
+			String.format("%.1f", totalMs), String.format("%.2f", totalMs / steps),
+			String.format("%.1f", worstNanos / 1_000_000.0), lastResult, lastShort, Long.toHexString(digest));
 	}
 
 	/**
