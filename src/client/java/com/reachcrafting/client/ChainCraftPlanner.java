@@ -68,6 +68,12 @@ final class ChainCraftPlanner {
 	// hide got told "not enough Rabbit Hide" - true of the search, useless to
 	// them. What they want named is the thing they have and ran out of.
 	private final Map<String, int[]> shortfalls = new HashMap<>();
+	/** The memo for the counts of the probe in progress (set by memoFor). */
+	private StateMemo stateMemo;
+	/** limitingItemId() of the last failed probe, remembered or run. */
+	private String lastLimiter;
+	/** The probe just run failed because materials ran out (not refused, not out of budget). */
+	private boolean lastProbeShortOfMaterials;
 
 	// An ensure that failed for requiredCount copies while availableAtFailure
 	// were on hand also fails for any sibling path asking for at least as
@@ -78,6 +84,74 @@ final class ChainCraftPlanner {
 	private record FailedEnsure(int requiredCount, int availableAtFailure) {
 	}
 
+	// Probe outcomes, remembered across plan() calls and planner instances.
+	// One queue-scroll step on dispensers ran ~15 probes (Dynamic Auto
+	// Craft's two previews, the queue's own and the indicator's, several with
+	// planMax's binary search) re-proving the same answers from the same
+	// counts: ~50ms of render thread per step. A probe's outcome depends on
+	// the starting counts, the recipe index, the config (planning
+	// preferences) and the request, and that is the key. Render thread only,
+	// like every caller of the planner.
+	/** ReproHarness previewscan's baseline: false runs every probe as if nothing were remembered. */
+	static boolean remembering = true;
+	/** Probes actually run (not answered from memory), for previewscan. */
+	static int probesRun;
+	private static final int STATE_MEMO_CAPACITY = 4;
+	private static final Map<StateKey, StateMemo> STATE_MEMOS = new LinkedHashMap<>(8, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<StateKey, StateMemo> eldest) {
+			return size() > STATE_MEMO_CAPACITY;
+		}
+	};
+
+	/**
+	 * Index and config compare by identity: both are replaced, never edited,
+	 * when they change. The inventory is there besides the counts because
+	 * resolveIngredientChoiceWithExistingPlanner reads the live inventory: a
+	 * withdrawal moves items without changing the totals.
+	 */
+	private record StateKey(Map<String, Integer> counts, long inventory, Object index, Object config) {
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof StateKey key && index == key.index && config == key.config
+				&& inventory == key.inventory && counts.equals(key.counts);
+		}
+
+		@Override
+		public int hashCode() {
+			return ((counts.hashCode() * 31 + Long.hashCode(inventory)) * 31 + System.identityHashCode(index)) * 31
+				+ System.identityHashCode(config);
+		}
+	}
+
+	private static final class StateMemo {
+		private final Map<String, Integer> startCounts;
+		/** isUnobtainable's answers, which hold for every probe from startCounts. */
+		private final Map<String, Boolean> unobtainable = new HashMap<>();
+		private final Map<RequestKey, RequestMemo> requests = new HashMap<>();
+
+		private StateMemo(Map<String, Integer> startCounts) {
+			this.startCounts = startCounts;
+		}
+	}
+
+	private record RequestKey(RecipeDisplayId recipeId, String outputItemId, boolean allowNearby, boolean allowSingleStepPlan) {
+	}
+
+	/**
+	 * Running out of materials is monotonic: a count that came up short also
+	 * comes up short for every larger count (planMax's binary search already
+	 * relies on it). A plan refused for being a single step is not (leftovers
+	 * can make small counts direct crafts), so refusals are kept per count.
+	 * A probe that hit PLAN_ATTEMPT_BUDGET is not remembered at all.
+	 */
+	private static final class RequestMemo {
+		private final java.util.TreeMap<Integer, ChainCraftPlan> planned = new java.util.TreeMap<>();
+		private final Map<Integer, String> refused = new HashMap<>();
+		private int firstShortCount = Integer.MAX_VALUE;
+		private String firstShortLimiter;
+	}
+
 	// The recipe index (output -> candidate recipes) is a pure function of
 	// the recipe book + synced recipes + grid size — NOT of inventory or
 	// chest contents (availability is consulted at plan() time). Rebuilding
@@ -85,16 +159,35 @@ final class ChainCraftPlanner {
 	// back-to-back (chain_offer, iteration replan, budget clamp, fit
 	// shrinking), stacking ~400ms into one tick — the field-reported
 	// "game freeze at the end of every batch" (tick_stall gap_ms=813).
-	// Recipe unlocks change the known-map size, which invalidates; the TTL
-	// only bounds unnoticed staleness (e.g. a datapack reload replacing a
-	// recipe without changing the count), so it can be generous — a 10s TTL
-	// expired mid-benchmark and put a cold 95ms rebuild back into a seam.
-	private static final long INDEX_CACHE_TTL_MS = 120_000;
+	// It is rebuilt only when one of its inputs is replaced: the recipe
+	// book's entries (an unlock adds one; a datapack reload resends the whole
+	// book as new entry objects), the synced recipe set (Fabric's sync event
+	// bumps recipeGeneration), the singleplayer server's RecipeManager (a
+	// /reload makes a new one), the level and the grid size. It used to
+	// expire on a 120s TTL as well, as a guard against unnoticed staleness,
+	// which rebuilt it every two minutes of chain use: a 45-90ms hitch each
+	// time, seen 2026-11-17 while scrolling a queue.
 	private static Map<String, List<Candidate>> cachedIndex = null;
-	private static int cachedIndexKnownSize = -1;
+	private static long cachedIndexBookSignature = 0;
+	private static int cachedIndexRecipeGeneration = -1;
 	private static int cachedIndexGridSlots = -1;
 	private static java.lang.ref.WeakReference<Object> cachedIndexLevel = new java.lang.ref.WeakReference<>(null);
-	private static long cachedIndexBuiltMillis = 0;
+	private static java.lang.ref.WeakReference<Object> cachedIndexServerRecipes = new java.lang.ref.WeakReference<>(null);
+	private static int recipeGeneration = 0;
+
+	/** Fabric's ClientRecipeSynchronizedEvent: the server sent a new recipe set. */
+	static void onRecipesSynchronized() {
+		recipeGeneration++;
+	}
+
+	/** Changes when an entry is added, removed or replaced (entries compare by identity). */
+	private static long recipeBookSignature(Map<RecipeDisplayId, RecipeDisplayEntry> known) {
+		long signature = known.size();
+		for (RecipeDisplayEntry entry : known.values()) {
+			signature += System.identityHashCode(entry) * 0x9E3779B97F4A7C15L;
+		}
+		return signature;
+	}
 
 	private ChainCraftPlanner(Minecraft minecraft, LocalPlayer player, boolean allowNearby, int gridSlotCount, boolean allowSingleStepPlan) {
 		long startNanos = PerformanceProfiler.start();
@@ -104,19 +197,22 @@ final class ChainCraftPlanner {
 		this.gridSlotCount = gridSlotCount;
 		this.allowSingleStepPlan = allowSingleStepPlan;
 		this.context = SlotDisplayContext.fromLevel(minecraft.level);
-		int knownSize = ((ClientRecipeBookAccessor) player.getRecipeBook()).getKnown().size();
+		long bookSignature = recipeBookSignature(((ClientRecipeBookAccessor) player.getRecipeBook()).getKnown());
+		Object serverRecipes = minecraft.getSingleplayerServer() != null ? minecraft.getSingleplayerServer().getRecipeManager() : null;
 		boolean reused = cachedIndex != null
-			&& cachedIndexKnownSize == knownSize
+			&& cachedIndexBookSignature == bookSignature
+			&& cachedIndexRecipeGeneration == recipeGeneration
 			&& cachedIndexGridSlots == gridSlotCount
 			&& cachedIndexLevel.get() == minecraft.level
-			&& System.currentTimeMillis() - cachedIndexBuiltMillis < INDEX_CACHE_TTL_MS;
+			&& cachedIndexServerRecipes.get() == serverRecipes;
 		this.recipesByOutput = reused ? cachedIndex : buildRecipeIndex();
 		if (!reused) {
 			cachedIndex = this.recipesByOutput;
-			cachedIndexKnownSize = knownSize;
+			cachedIndexBookSignature = bookSignature;
+			cachedIndexRecipeGeneration = recipeGeneration;
 			cachedIndexGridSlots = gridSlotCount;
 			cachedIndexLevel = new java.lang.ref.WeakReference<>(minecraft.level);
-			cachedIndexBuiltMillis = System.currentTimeMillis();
+			cachedIndexServerRecipes = new java.lang.ref.WeakReference<>(serverRecipes);
 			int candidateCount = this.recipesByOutput.values().stream().mapToInt(List::size).sum();
 			ReachCraftingMod.diag(
 				"[chain_debug] index outputs={} candidates={} grid_slots={} allow_nearby={}",
@@ -227,6 +323,20 @@ final class ChainCraftPlanner {
 		String limitingItemId = null;
 		int limitingProbe = Integer.MAX_VALUE;
 		int low = 0;
+		// What earlier searches from these counts already proved narrows the
+		// range, usually to nothing: scrolling a queue past what the
+		// materials make asks for the same maximum on every step.
+		RequestMemo memo = planner.memoFor(finalSelection, availableCounts);
+		if (memo.firstShortCount <= high) {
+			high = memo.firstShortCount - 1;
+			limitingItemId = memo.firstShortLimiter;
+			limitingProbe = memo.firstShortCount;
+		}
+		Map.Entry<Integer, ChainCraftPlan> provenBelow = memo.planned.floorEntry(high);
+		if (provenBelow != null) {
+			low = provenBelow.getKey();
+			bestPlan = provenBelow.getValue();
+		}
 		while (low < high) {
 			int mid = (low + high + 1) / 2;
 			Optional<ChainCraftPlan> candidate = planner.plan(finalSelection, availableCounts, mid);
@@ -255,12 +365,72 @@ final class ChainCraftPlanner {
 		return Optional.ofNullable(bestPlan);
 	}
 
+	static void forgetRemembered() {
+		STATE_MEMOS.clear();
+	}
+
+	/** The memo for this request from these counts; also points isUnobtainable at them. */
+	private RequestMemo memoFor(RecipeVariantResolver.Selection finalSelection, Map<String, Integer> availableCounts) {
+		if (!remembering) {
+			stateMemo = new StateMemo(availableCounts);
+			return new RequestMemo();
+		}
+		StateKey probeKey = new StateKey(availableCounts, InventoryFingerprint.totals(player), recipesByOutput, ReachCraftingConfig.get());
+		StateMemo memo = STATE_MEMOS.get(probeKey);
+		if (memo == null) {
+			// Copied: the caller's map may change after this call.
+			Map<String, Integer> counts = java.util.Collections.unmodifiableMap(new HashMap<>(availableCounts));
+			memo = new StateMemo(counts);
+			STATE_MEMOS.put(new StateKey(counts, probeKey.inventory(), probeKey.index(), probeKey.config()), memo);
+		}
+		stateMemo = memo;
+		return memo.requests.computeIfAbsent(
+			new RequestKey(finalSelection.recipeId(), finalSelection.outputItemId(), allowNearby, allowSingleStepPlan),
+			key -> new RequestMemo()
+		);
+	}
+
 	private Optional<ChainCraftPlan> plan(
 		RecipeVariantResolver.Selection finalSelection,
 		Map<String, Integer> availableCounts,
 		int requestedRecipeCopies
 	) {
+		RequestMemo memo = memoFor(finalSelection, availableCounts);
+		ChainCraftPlan proven = memo.planned.get(requestedRecipeCopies);
+		if (proven != null) {
+			return Optional.of(proven);
+		}
+		if (requestedRecipeCopies >= memo.firstShortCount) {
+			lastLimiter = memo.firstShortLimiter;
+			return Optional.empty();
+		}
+		if (memo.refused.containsKey(requestedRecipeCopies)) {
+			lastLimiter = memo.refused.get(requestedRecipeCopies);
+			return Optional.empty();
+		}
+		Optional<ChainCraftPlan> result = probe(finalSelection, availableCounts, requestedRecipeCopies);
+		if (result.isPresent()) {
+			memo.planned.put(requestedRecipeCopies, result.get());
+			return result;
+		}
+		lastLimiter = computeLimitingItemId();
+		if (lastProbeShortOfMaterials) {
+			memo.firstShortCount = requestedRecipeCopies;
+			memo.firstShortLimiter = lastLimiter;
+		} else if (!planBudgetExhaustedLogged) {
+			memo.refused.put(requestedRecipeCopies, lastLimiter);
+		}
+		return result;
+	}
+
+	private Optional<ChainCraftPlan> probe(
+		RecipeVariantResolver.Selection finalSelection,
+		Map<String, Integer> availableCounts,
+		int requestedRecipeCopies
+	) {
 		long startNanos = PerformanceProfiler.start();
+		probesRun++;
+		lastProbeShortOfMaterials = false;
 		planAttemptsRemaining = PLAN_ATTEMPT_BUDGET;
 		planBudgetExhaustedLogged = false;
 		failedEnsureMemo.clear();
@@ -274,23 +444,28 @@ final class ChainCraftPlanner {
 			true
 		);
 
-		ReachCraftingMod.LOGGER.debug(
-			"[chain_debug] start final_recipe={} output={} requested_copies={} initial_counts={}",
-			finalCandidate.recipeId(),
-			ContainerUtils.formatStack(finalCandidate.displayStack()),
-			requestedRecipeCopies,
-			AvailableItemSnapshot.formatCounts(state.counts)
-		);
+		if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+			ReachCraftingMod.LOGGER.debug(
+				"[chain_debug] start final_recipe={} output={} requested_copies={} initial_counts={}",
+				finalCandidate.recipeId(),
+				ContainerUtils.formatStack(finalCandidate.displayStack()),
+				requestedRecipeCopies,
+				AvailableItemSnapshot.formatCounts(state.counts)
+			);
+		}
 		boolean planned = planRecipe(finalCandidate, requestedRecipeCopies, state, new HashSet<>(), true);
 		List<ChainCraftPlan.Step> steps = state.toSteps(allowNearby);
 		if (!planned || steps.isEmpty() || (steps.size() <= 1 && !allowSingleStepPlan)) {
-			ReachCraftingMod.diag(
-				"[chain_debug] unavailable final_recipe={} planned={} steps={} final_counts={}",
-				finalCandidate.recipeId(),
-				planned,
-				steps.size(),
-				AvailableItemSnapshot.formatCounts(state.counts)
-			);
+			lastProbeShortOfMaterials = !planned && !planBudgetExhaustedLogged;
+			if (ReachCraftingMod.diagEnabled()) {
+				ReachCraftingMod.diag(
+					"[chain_debug] unavailable final_recipe={} planned={} steps={} final_counts={}",
+					finalCandidate.recipeId(),
+					planned,
+					steps.size(),
+					AvailableItemSnapshot.formatCounts(state.counts)
+				);
+			}
 			PerformanceProfiler.record(
 				"chain.plan",
 				startNanos,
@@ -298,12 +473,14 @@ final class ChainCraftPlanner {
 			);
 			return Optional.empty();
 		}
-		ReachCraftingMod.LOGGER.debug(
-			"[chain_debug] planned final_recipe={} steps={} final_counts={}",
-			finalCandidate.recipeId(),
-			formatSteps(steps),
-			AvailableItemSnapshot.formatCounts(state.counts)
-		);
+		if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+			ReachCraftingMod.LOGGER.debug(
+				"[chain_debug] planned final_recipe={} steps={} final_counts={}",
+				finalCandidate.recipeId(),
+				formatSteps(steps),
+				AvailableItemSnapshot.formatCounts(state.counts)
+			);
+		}
 		PerformanceProfiler.record(
 			"chain.plan",
 			startNanos,
@@ -319,14 +496,16 @@ final class ChainCraftPlanner {
 		Set<String> resolvingItemIds,
 		boolean finalStep
 	) {
-		ReachCraftingMod.LOGGER.debug(
-			"[chain_debug] recipe_enter recipe={} output={} copies={} final_step={} resolving={}",
-			candidate.recipeId(),
-			ContainerUtils.formatStack(candidate.displayStack()),
-			recipeCopies,
-			finalStep,
-			resolvingItemIds
-		);
+		if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+			ReachCraftingMod.LOGGER.debug(
+				"[chain_debug] recipe_enter recipe={} output={} copies={} final_step={} resolving={}",
+				candidate.recipeId(),
+				ContainerUtils.formatStack(candidate.displayStack()),
+				recipeCopies,
+				finalStep,
+				resolvingItemIds
+			);
+		}
 		Map<String, Integer> required = new LinkedHashMap<>();
 		List<RecipeIngredientSummary.IngredientSlot> flexibleSlots = new ArrayList<>();
 		for (RecipeIngredientSummary.IngredientSlot slot : candidate.ingredientSummary().slots()) {
@@ -345,32 +524,38 @@ final class ChainCraftPlanner {
 				// Failure-path logs deliberately omit the counts map: formatting
 				// a storage system's full inventory per backtracking step wrote
 				// hundreds of MB during a single pathological search.
-				ReachCraftingMod.diag(
-					"[chain_debug] recipe_fail reason=ensure_exact_failed recipe={} output={} ingredient={} required={}",
-					candidate.recipeId(),
-					ContainerUtils.formatStack(candidate.displayStack()),
-					entry.getKey(),
-					entry.getValue()
-				);
+				if (ReachCraftingMod.diagEnabled()) {
+					ReachCraftingMod.diag(
+						"[chain_debug] recipe_fail reason=ensure_exact_failed recipe={} output={} ingredient={} required={}",
+						candidate.recipeId(),
+						ContainerUtils.formatStack(candidate.displayStack()),
+						entry.getKey(),
+						entry.getValue()
+					);
+				}
 				return false;
 			}
 		}
 
 		if (!planIngredientSlots(candidate, recipeCopies, flexibleSlots, 0, state, resolvingItemIds, required)) {
-			ReachCraftingMod.diag(
-				"[chain_debug] recipe_fail reason=ingredient_slots_failed recipe={} output={} resolving={}",
-				candidate.recipeId(),
-				ContainerUtils.formatStack(candidate.displayStack()),
-				resolvingItemIds
-			);
+			if (ReachCraftingMod.diagEnabled()) {
+				ReachCraftingMod.diag(
+					"[chain_debug] recipe_fail reason=ingredient_slots_failed recipe={} output={} resolving={}",
+					candidate.recipeId(),
+					ContainerUtils.formatStack(candidate.displayStack()),
+					resolvingItemIds
+				);
+			}
 			return false;
 		}
-		ReachCraftingMod.LOGGER.debug(
-			"[chain_debug] recipe_required recipe={} output={} required={}",
-			candidate.recipeId(),
-			ContainerUtils.formatStack(candidate.displayStack()),
-			AvailableItemSnapshot.formatCounts(required)
-		);
+		if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+			ReachCraftingMod.LOGGER.debug(
+				"[chain_debug] recipe_required recipe={} output={} required={}",
+				candidate.recipeId(),
+				ContainerUtils.formatStack(candidate.displayStack()),
+				AvailableItemSnapshot.formatCounts(required)
+			);
+		}
 
 		for (Map.Entry<String, Integer> entry : required.entrySet()) {
 			subtract(state.counts, entry.getKey(), entry.getValue());
@@ -378,13 +563,15 @@ final class ChainCraftPlanner {
 		String outputId = itemId(candidate.displayStack());
 		state.counts.merge(outputId, Math.max(candidate.displayStack().getCount(), 1) * recipeCopies, Integer::sum);
 		state.schedule(candidate, recipeCopies, finalStep, required);
-		ReachCraftingMod.LOGGER.debug(
-			"[chain_debug] recipe_planned recipe={} output={} copies={} counts={}",
-			candidate.recipeId(),
-			ContainerUtils.formatStack(candidate.displayStack()),
-			recipeCopies,
-			AvailableItemSnapshot.formatCounts(state.counts)
-		);
+		if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+			ReachCraftingMod.LOGGER.debug(
+				"[chain_debug] recipe_planned recipe={} output={} copies={} counts={}",
+				candidate.recipeId(),
+				ContainerUtils.formatStack(candidate.displayStack()),
+				recipeCopies,
+				AvailableItemSnapshot.formatCounts(state.counts)
+			);
+		}
 		return true;
 	}
 
@@ -408,14 +595,16 @@ final class ChainCraftPlanner {
 			int totalRequired = trialRequired.getOrDefault(itemId, 0) + recipeCopies;
 			trialRequired.put(itemId, totalRequired);
 			if (!ensureItem(itemId, totalRequired, trialState, resolvingItemIds)) {
-				ReachCraftingMod.diag(
-					"[chain_debug] ingredient_choice_failed recipe={} output={} slot={} item={} required={}",
-					candidate.recipeId(),
-					ContainerUtils.formatStack(candidate.displayStack()),
-					slotIndex,
-					itemId,
-					totalRequired
-				);
+				if (ReachCraftingMod.diagEnabled()) {
+					ReachCraftingMod.diag(
+						"[chain_debug] ingredient_choice_failed recipe={} output={} slot={} item={} required={}",
+						candidate.recipeId(),
+						ContainerUtils.formatStack(candidate.displayStack()),
+						slotIndex,
+						itemId,
+						totalRequired
+					);
+				}
 				continue;
 			}
 			if (planIngredientSlots(candidate, recipeCopies, slots, slotIndex + 1, trialState, resolvingItemIds, trialRequired)) {
@@ -426,14 +615,16 @@ final class ChainCraftPlanner {
 			}
 		}
 
-		ReachCraftingMod.diag(
-			"[chain_debug] recipe_fail reason=no_ingredient_choice recipe={} output={} slot={} slot_items={} resolving={}",
-			candidate.recipeId(),
-			ContainerUtils.formatStack(candidate.displayStack()),
-			slotIndex,
-			slot.itemIds(),
-			resolvingItemIds
-		);
+		if (ReachCraftingMod.diagEnabled()) {
+			ReachCraftingMod.diag(
+				"[chain_debug] recipe_fail reason=no_ingredient_choice recipe={} output={} slot={} slot_items={} resolving={}",
+				candidate.recipeId(),
+				ContainerUtils.formatStack(candidate.displayStack()),
+				slotIndex,
+				slot.itemIds(),
+				resolvingItemIds
+			);
+		}
 		return false;
 	}
 
@@ -445,16 +636,25 @@ final class ChainCraftPlanner {
 	) {
 		int available = state.counts.getOrDefault(itemId, 0);
 		List<Candidate> candidates = recipesByOutput.getOrDefault(itemId, List.of());
-		ReachCraftingMod.LOGGER.debug(
-			"[chain_debug] ensure item={} required={} available={} candidates={} resolving={}",
-			itemId,
-			requiredCount,
-			available,
-			formatCandidates(candidates),
-			resolvingItemIds
-		);
+		if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+			ReachCraftingMod.LOGGER.debug(
+				"[chain_debug] ensure item={} required={} available={} candidates={} resolving={}",
+				itemId,
+				requiredCount,
+				available,
+				formatCandidates(candidates),
+				resolvingItemIds
+			);
+		}
 		if (available >= requiredCount) {
 			return true;
+		}
+		if (isUnobtainable(itemId)) {
+			// Every wood family a stick slot accepts used to be walked down
+			// to its logs on every probe; now each dead family is proven once
+			// per set of starting counts.
+			recordShortfall(itemId, requiredCount, available);
+			return false;
 		}
 		FailedEnsure knownFailure = failedEnsureMemo.get(itemId);
 		if (knownFailure != null && requiredCount >= knownFailure.requiredCount() && available <= knownFailure.availableAtFailure()) {
@@ -481,14 +681,16 @@ final class ChainCraftPlanner {
 					return true;
 				}
 				PlanningState trialState = state.copy();
-				ReachCraftingMod.LOGGER.debug(
-					"[chain_debug] ensure_try item={} recipe={} output={} missing={} copies={}",
-					itemId,
-					candidate.recipeId(),
-					ContainerUtils.formatStack(candidate.displayStack()),
-					missing,
-					copies
-				);
+				if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+					ReachCraftingMod.LOGGER.debug(
+						"[chain_debug] ensure_try item={} recipe={} output={} missing={} copies={}",
+						itemId,
+						candidate.recipeId(),
+						ContainerUtils.formatStack(candidate.displayStack()),
+						missing,
+						copies
+					);
+				}
 				if (planRecipe(candidate, copies, trialState, resolvingItemIds, false)
 					&& trialState.counts.getOrDefault(itemId, 0) >= requiredCount) {
 					state.replaceWith(trialState);
@@ -507,11 +709,10 @@ final class ChainCraftPlanner {
 					trialState.counts.getOrDefault(itemId, 0)
 				);
 			}
-			ReachCraftingMod.diag("[chain_debug] ensure_fail reason=no_candidate_succeeded item={} candidates={}", itemId, formatCandidates(candidates));
-			int[] prev = shortfalls.get(itemId);
-			if (prev == null || requiredCount - available > prev[0] - prev[1]) {
-				shortfalls.put(itemId, new int[] {requiredCount, available});
+			if (ReachCraftingMod.diagEnabled()) {
+				ReachCraftingMod.diag("[chain_debug] ensure_fail reason=no_candidate_succeeded item={} candidates={}", itemId, formatCandidates(candidates));
 			}
+			recordShortfall(itemId, requiredCount, available);
 			FailedEnsure existing = failedEnsureMemo.get(itemId);
 			if (existing == null || requiredCount < existing.requiredCount()) {
 				failedEnsureMemo.put(itemId, new FailedEnsure(requiredCount, available));
@@ -522,8 +723,81 @@ final class ChainCraftPlanner {
 		}
 	}
 
+	private void recordShortfall(String itemId, int requiredCount, int available) {
+		int[] prev = shortfalls.get(itemId);
+		if (prev == null || requiredCount - available > prev[0] - prev[1]) {
+			shortfalls.put(itemId, new int[] {requiredCount, available});
+		}
+	}
+
 	/**
-	 * The material to blame for the most recent probe failing.
+	 * True when the starting counts hold none of the item and no recipe can
+	 * make it from them, at any depth. Every planning state is the starting
+	 * counts minus what earlier steps used plus what they made, and anything
+	 * an earlier step made came from the starting counts, so an item that is
+	 * unobtainable from the start stays unobtainable on every path of every
+	 * probe from those counts. That is what makes it safe to remember across
+	 * probes, unlike failedEnsureMemo, whose failures depend on the path. It
+	 * ignores the search's own restrictions (cycle guard, dye-family bases),
+	 * which only ever block more, and a cycle back into an item being checked
+	 * counts as obtainable, so any error is toward searching.
+	 */
+	private boolean isUnobtainable(String itemId) {
+		return remembering && isUnobtainable(itemId, new HashSet<>());
+	}
+
+	private boolean isUnobtainable(String itemId, Set<String> visiting) {
+		Boolean known = stateMemo.unobtainable.get(itemId);
+		if (known != null) {
+			return known;
+		}
+		if (stateMemo.startCounts.getOrDefault(itemId, 0) > 0) {
+			stateMemo.unobtainable.put(itemId, false);
+			return false;
+		}
+		if (!visiting.add(itemId)) {
+			return false;
+		}
+		boolean unobtainable = true;
+		for (Candidate candidate : recipesByOutput.getOrDefault(itemId, List.of())) {
+			if (isObtainable(candidate, visiting)) {
+				unobtainable = false;
+				break;
+			}
+		}
+		visiting.remove(itemId);
+		// A false found while an ancestor was assumed obtainable may be too
+		// optimistic; caching it only costs a search that would have failed.
+		stateMemo.unobtainable.put(itemId, unobtainable);
+		return unobtainable;
+	}
+
+	private boolean isObtainable(Candidate candidate, Set<String> visiting) {
+		for (RecipeIngredientSummary.IngredientSlot slot : candidate.ingredientSummary().slots()) {
+			if (slot.isEmpty()) {
+				continue;
+			}
+			boolean slotFillable = false;
+			for (String itemId : slot.itemIds()) {
+				if (!isUnobtainable(itemId, visiting)) {
+					slotFillable = true;
+					break;
+				}
+			}
+			if (!slotFillable) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** The material to blame for the most recent probe failing (see computeLimitingItemId). */
+	private String limitingItemId() {
+		return lastLimiter;
+	}
+
+	/**
+	 * The material to blame for the probe that just failed.
 	 *
 	 * Two tiers, and the tiering is the whole point: something the player
 	 * HOLDS and ran out of beats something they have none of. Holding none of
@@ -531,7 +805,7 @@ final class ChainCraftPlanner {
 	 * for leather, say -- while the thing they had nine of is what actually
 	 * stopped them. Within a tier, most short relative to what was there.
 	 */
-	private String limitingItemId() {
+	private String computeLimitingItemId() {
 		String best = null;
 		double bestRatio = -1;
 		boolean bestHeld = false;
@@ -568,6 +842,13 @@ final class ChainCraftPlanner {
 			.filter(itemId -> virtualCounts.getOrDefault(itemId, 0) > 0 || recipesByOutput.containsKey(itemId))
 			.filter(itemId -> !selfReferentialSlot || isFamilyBaseMember(itemId, slot.itemIds()))
 			.toList();
+		// Unobtainable choices can only fail, so they skip the scoring and
+		// the resolver and go last; ensureItem turns each away at once (still
+		// noting its shortfall for the limiter).
+		List<String> unobtainable = eligible.stream().filter(this::isUnobtainable).toList();
+		if (!unobtainable.isEmpty()) {
+			eligible = eligible.stream().filter(itemId -> !unobtainable.contains(itemId)).toList();
+		}
 		// Score each choice once up front (shared memo + budget) instead of
 		// inside the sort comparator, which would recompute the recursive
 		// score per comparison.
@@ -581,14 +862,12 @@ final class ChainCraftPlanner {
 			.sorted(compareIngredientChoices(virtualCounts, scores))
 			.toList();
 		Optional<String> resolverChoice = resolveIngredientChoiceWithExistingPlanner(ordered, virtualCounts);
-		if (resolverChoice.isEmpty()) {
-			return ordered;
-		}
 		List<String> reordered = new ArrayList<>();
-		reordered.add(resolverChoice.get());
+		resolverChoice.ifPresent(reordered::add);
 		ordered.stream()
-			.filter(itemId -> !itemId.equals(resolverChoice.get()))
+			.filter(itemId -> resolverChoice.isEmpty() || !itemId.equals(resolverChoice.get()))
 			.forEach(reordered::add);
+		reordered.addAll(unobtainable);
 		return List.copyOf(reordered);
 	}
 
@@ -621,14 +900,16 @@ final class ChainCraftPlanner {
 					1
 				);
 				if (selection != null && itemIds.contains(selection.outputItemId()) && selection.copiesAvailable() > 0) {
-					ReachCraftingMod.LOGGER.debug(
-						"[chain_debug] resolver_choice requested_items={} clicked_recipe={} selected_recipe={} selected_output={} counts={}",
-						itemIds,
-						candidate.recipeId(),
-						selection.recipeId(),
-						selection.outputItemId(),
-						AvailableItemSnapshot.formatCounts(virtualCounts)
-					);
+					if (ReachCraftingMod.LOGGER.isDebugEnabled()) {
+						ReachCraftingMod.LOGGER.debug(
+							"[chain_debug] resolver_choice requested_items={} clicked_recipe={} selected_recipe={} selected_output={} counts={}",
+							itemIds,
+							candidate.recipeId(),
+							selection.recipeId(),
+							selection.outputItemId(),
+							AvailableItemSnapshot.formatCounts(virtualCounts)
+						);
+					}
 					return Optional.of(selection.outputItemId());
 				}
 			}
