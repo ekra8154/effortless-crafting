@@ -135,6 +135,17 @@ public final class ReachCraftingConfigScreen {
 			.setSaveConsumer(config::setShowTotalOutputCounts)
 			.build());
 
+		tweaksGroup.add(entries.startEnumSelector(
+				Component.translatable("option.reachcrafting.locked_recipes"),
+				ReachCraftingConfig.LockedRecipes.class,
+				config.lockedRecipes()
+			)
+			.setDefaultValue(ReachCraftingConfig.LockedRecipes.DISCOVERED)
+			.setTooltip(Component.translatable("tooltip.reachcrafting.locked_recipes"))
+			.setSaveConsumer(config::setLockedRecipes)
+			.setEnumNameProvider(value -> Component.translatable("enum.reachcrafting.locked_recipes." + value.name().toLowerCase()))
+			.build());
+
 		crafting.addEntry(tweaksGroup.build());
 
 		// Craft Queuing
@@ -565,6 +576,15 @@ public final class ReachCraftingConfigScreen {
 			.setDefaultValue(false)
 			.setTooltip(Component.translatable("tooltip.reachcrafting.debug_messages_enabled"))
 			.setSaveConsumer(config::setDebugMessagesEnabled)
+			.build());
+
+		messagesGroup.add(entries.startBooleanToggle(
+				Component.translatable("option.reachcrafting.label_stand_in_recipes"),
+				config.labelStandInRecipes()
+			)
+			.setDefaultValue(false)
+			.setTooltip(Component.translatable("tooltip.reachcrafting.label_stand_in_recipes"))
+			.setSaveConsumer(config::setLabelStandInRecipes)
 			.build());
 
 		containers.addEntry(messagesGroup.build());

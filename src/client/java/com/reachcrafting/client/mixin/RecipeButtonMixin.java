@@ -33,5 +33,20 @@ public abstract class RecipeButtonMixin {
 		RecipeButton button = (RecipeButton) (Object) this;
 		com.reachcrafting.client.RecipeButtonQueuedCountIndicator.render(guiGraphics, button);
 		RecipeButtonNearbyIndicator.renderButton(guiGraphics, button);
+		if (ReachCraftingConfig.get().labelStandInRecipes()
+				&& com.reachcrafting.client.StandInRecipes.isStandIn(button.getRecipe())) {
+			RecipeButtonNearbyIndicator.renderStandInMark(guiGraphics, button.getX() + button.getWidth() - 7, button.getY() + 3);
+		}
+	}
+
+	@Inject(method = "getTooltipText", at = @At("RETURN"))
+	private void reachcrafting$labelStandInTooltip(
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<java.util.List<net.minecraft.network.chat.Component>> cir) {
+		if (!ReachCraftingConfig.get().enabled() || !ReachCraftingConfig.get().labelStandInRecipes()) return;
+		RecipeButton button = (RecipeButton) (Object) this;
+		if (com.reachcrafting.client.StandInRecipes.isStandIn(button.getRecipe())) {
+			cir.getReturnValue().add(net.minecraft.network.chat.Component.translatable("text.reachcrafting.stand_in_recipe")
+				.withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+		}
 	}
 }

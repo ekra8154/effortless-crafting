@@ -35,6 +35,8 @@ public final class ReachCraftingConfig {
 	private static final boolean DEFAULT_ENABLE_EXISTING_OUTPUT_RETRIEVAL = true;
 	private static final boolean DEFAULT_EXPANDED_VARIANT_MENU_TOOLTIPS = true;
 	private static final ExistingOutputHandling DEFAULT_EXISTING_OUTPUT_HANDLING = ExistingOutputHandling.RETRIEVE_THEN_ASK;
+	private static final LockedRecipes DEFAULT_LOCKED_RECIPES = LockedRecipes.DISCOVERED;
+	private static final boolean DEFAULT_LABEL_STAND_IN_RECIPES = false;
 	private static final boolean DEFAULT_CACHE_CONTAINERS_FOR_FASTER_SEARCH = true;
 	private static final boolean DEFAULT_REMEMBER_CONTAINERS = true;
 	private static final boolean DEFAULT_FREEZE_REVOLVING_WHILE_QUEUING = true;
@@ -113,6 +115,10 @@ public final class ReachCraftingConfig {
 	private boolean enableExistingOutputRetrieval;
 	private boolean expandedVariantMenuTooltips;
 	private ExistingOutputHandling existingOutputHandling;
+	private LockedRecipes lockedRecipes;
+	private boolean labelStandInRecipes;
+	/** Bumped whenever this world's experienced items grow (not stored). */
+	private static int experiencedGeneration;
 	private boolean cacheContainersForFasterSearch;
 	private boolean rememberContainers;
 	private boolean freezeRevolvingWhileQueuing;
@@ -199,6 +205,8 @@ public final class ReachCraftingConfig {
 			instance.enableExistingOutputRetrieval = stored.enableExistingOutputRetrieval != null ? stored.enableExistingOutputRetrieval : DEFAULT_ENABLE_EXISTING_OUTPUT_RETRIEVAL;
 			instance.expandedVariantMenuTooltips = stored.expandedVariantMenuTooltips != null ? stored.expandedVariantMenuTooltips : DEFAULT_EXPANDED_VARIANT_MENU_TOOLTIPS;
 			instance.existingOutputHandling = stored.existingOutputHandling != null ? stored.existingOutputHandling : DEFAULT_EXISTING_OUTPUT_HANDLING;
+			instance.lockedRecipes = stored.lockedRecipes != null ? stored.lockedRecipes : DEFAULT_LOCKED_RECIPES;
+			instance.labelStandInRecipes = stored.labelStandInRecipes != null ? stored.labelStandInRecipes : DEFAULT_LABEL_STAND_IN_RECIPES;
 			instance.cacheContainersForFasterSearch = stored.cacheContainersForFasterSearch != null
 				? stored.cacheContainersForFasterSearch
 				: DEFAULT_CACHE_CONTAINERS_FOR_FASTER_SEARCH;
@@ -307,7 +315,11 @@ public final class ReachCraftingConfig {
 	}
 
 	public void setEnabled(boolean enabled) {
+		boolean changed = enabled != this.enabled;
 		this.enabled = enabled;
+		if (changed) {
+			StandInRecipes.requestRefresh();
+		}
 	}
 
 	public boolean enableNearbyContainerUsage() {
@@ -386,6 +398,37 @@ public final class ReachCraftingConfig {
 
 	public boolean showCraftabilityIndicators() {
 		return showCraftabilityIndicators;
+	}
+
+	public LockedRecipes lockedRecipes() {
+		return lockedRecipes != null ? lockedRecipes : DEFAULT_LOCKED_RECIPES;
+	}
+
+	public void setLockedRecipes(LockedRecipes lockedRecipes) {
+		LockedRecipes next = lockedRecipes != null ? lockedRecipes : DEFAULT_LOCKED_RECIPES;
+		boolean changed = next != lockedRecipes();
+		this.lockedRecipes = next;
+		if (changed) {
+			StandInRecipes.requestRefresh();
+		}
+	}
+
+	public boolean labelStandInRecipes() {
+		return labelStandInRecipes;
+	}
+
+	public void setLabelStandInRecipes(boolean labelStandInRecipes) {
+		this.labelStandInRecipes = labelStandInRecipes;
+	}
+
+	/** The world or server the per-world lists are stored under, or null. */
+	public String storageContext() {
+		return storageContextId();
+	}
+
+	/** Changes whenever this world's experienced items grow. */
+	public int experiencedGeneration() {
+		return experiencedGeneration;
 	}
 
 	public boolean enableExistingOutputRetrieval() {
@@ -936,6 +979,15 @@ public final class ReachCraftingConfig {
 		return Set.copyOf(experiencedItemIdsByContext.getOrDefault(contextId, Set.of()));
 	}
 
+	/** Test harness: this world's experienced items, forgotten. */
+	public void forgetExperiencedItemIds() {
+		String contextId = storageContextId();
+		if (contextId != null && experiencedItemIdsByContext.remove(contextId) != null) {
+			experiencedGeneration++;
+			save();
+		}
+	}
+
 	public void noteExperiencedItemIds(Set<String> itemIds) {
 		if (itemIds == null || itemIds.isEmpty()) {
 			return;
@@ -958,6 +1010,7 @@ public final class ReachCraftingConfig {
 			return;
 		}
 		experiencedItemIdsByContext.put(contextId, experienced);
+		experiencedGeneration++;
 		save();
 	}
 	
@@ -990,6 +1043,8 @@ public final class ReachCraftingConfig {
 		defaults.enableExistingOutputRetrieval = DEFAULT_ENABLE_EXISTING_OUTPUT_RETRIEVAL;
 		defaults.expandedVariantMenuTooltips = DEFAULT_EXPANDED_VARIANT_MENU_TOOLTIPS;
 		defaults.existingOutputHandling = DEFAULT_EXISTING_OUTPUT_HANDLING;
+		defaults.lockedRecipes = DEFAULT_LOCKED_RECIPES;
+		defaults.labelStandInRecipes = DEFAULT_LABEL_STAND_IN_RECIPES;
 		defaults.cacheContainersForFasterSearch = DEFAULT_CACHE_CONTAINERS_FOR_FASTER_SEARCH;
 		defaults.rememberContainers = DEFAULT_REMEMBER_CONTAINERS;
 		defaults.freezeRevolvingWhileQueuing = DEFAULT_FREEZE_REVOLVING_WHILE_QUEUING;
@@ -1247,6 +1302,17 @@ public final class ReachCraftingConfig {
 		RETRIEVE_ONLY
 	}
 
+	/**
+	 * Vanilla crafting recipes the player has not unlocked yet, offered as
+	 * stand-ins (StandInRecipes): none, the ones craftable from items this
+	 * world has seen (directly or through a chain), or all of them.
+	 */
+	public enum LockedRecipes {
+		OFF,
+		DISCOVERED,
+		ALL
+	}
+
 	public enum AutoCraftMode {
 		NORMAL,
 		BULK
@@ -1273,6 +1339,8 @@ public final class ReachCraftingConfig {
 		private Boolean enableExistingOutputRetrieval;
 		private Boolean expandedVariantMenuTooltips;
 		private ExistingOutputHandling existingOutputHandling;
+		private LockedRecipes lockedRecipes;
+		private Boolean labelStandInRecipes;
 		private Boolean cacheContainersForFasterSearch;
 		private Boolean rememberContainers;
 		private Boolean freezeRevolvingWhileQueuing;
@@ -1342,6 +1410,8 @@ public final class ReachCraftingConfig {
 			this.enableExistingOutputRetrieval = config.enableExistingOutputRetrieval;
 			this.expandedVariantMenuTooltips = config.expandedVariantMenuTooltips;
 			this.existingOutputHandling = config.existingOutputHandling;
+			this.lockedRecipes = config.lockedRecipes;
+			this.labelStandInRecipes = config.labelStandInRecipes;
 			this.cacheContainersForFasterSearch = config.cacheContainersForFasterSearch;
 			this.rememberContainers = config.rememberContainers;
 			this.freezeRevolvingWhileQueuing = config.freezeRevolvingWhileQueuing;
