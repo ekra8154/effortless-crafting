@@ -36,6 +36,15 @@ public class ReachCraftingMod implements ModInitializer {
 		}
 	}
 
+	/**
+	 * Whether {@link #diag} writes anything. Hot paths check it before
+	 * building arguments that cost something to format (stacks, candidate
+	 * lists), since Java evaluates those even when diag then drops them.
+	 */
+	public static boolean diagEnabled() {
+		return diagnosticLogging.getAsBoolean();
+	}
+
 	@Override
 	public void onInitialize() {
 		LOGGER.info("Reach Crafting initialized.");
