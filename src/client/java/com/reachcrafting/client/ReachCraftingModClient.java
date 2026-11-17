@@ -104,6 +104,9 @@ public class ReachCraftingModClient implements ClientModInitializer {
 
 
 
+		net.fabricmc.fabric.api.client.recipe.v1.sync.ClientRecipeSynchronizedEvent.EVENT.register(
+			(client, recipes) -> ChainCraftPlanner.onRecipesSynchronized());
+
 		int[] tickCounter = {0};
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// /effortlesscrafting settings opens on the tick after the command,
