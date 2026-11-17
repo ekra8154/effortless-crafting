@@ -12,6 +12,7 @@
 		"BiomeManagerAccessor",
 		"ClientRecipeBookAccessor",
 		"DebugRendererMixin",
+		"ClientRecipeBookMixin",
 		"EditBoxAccessor",
 		"KeyMappingAccessor",
 		"MinecraftInteractionBlockMixin",
