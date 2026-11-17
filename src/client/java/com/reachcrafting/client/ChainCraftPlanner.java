@@ -129,6 +129,19 @@ final class ChainCraftPlanner {
 		/** isUnobtainable's answers, which hold for every probe from startCounts. */
 		private final Map<String, Boolean> unobtainable = new HashMap<>();
 		private final Map<RequestKey, RequestMemo> requests = new HashMap<>();
+		/**
+		 * resolveIngredientChoiceWithExistingPlanner's answers, by the choices
+		 * and the counts of every item their recipe collections accept. The
+		 * live snapshot it also reads is fixed for these start counts (the
+		 * StateKey holds the inventory fingerprint).
+		 */
+		private final Map<List<Object>, Optional<String>> resolverChoices = new HashMap<>();
+		/**
+		 * Items accepted by the recipes of every collection holding a recipe,
+		 * for those keys. Every collection, because the resolver switches to
+		 * the largest one that holds the clicked recipe.
+		 */
+		private final Map<RecipeDisplayId, Set<String>> collectionInputs = new HashMap<>();
 
 		private StateMemo(Map<String, Integer> startCounts) {
 			this.startCounts = startCounts;
@@ -620,12 +633,30 @@ final class ChainCraftPlanner {
 		}
 
 		RecipeIngredientSummary.IngredientSlot slot = slots.get(slotIndex);
-		for (String itemId : orderedIngredientItems(slot, state.counts, resolvingItemIds, itemId(candidate.displayStack()))) {
+		String outputItemId = itemId(candidate.displayStack());
+		// A re-dye slot (dye + any wool slab): whatever fills it must not
+		// itself be re-dyed from the same family on the way. Re-dyeing a
+		// slab only to re-dye it again is never better than dyeing the first
+		// one, and it was planned: white slab -> light gray -> gray -> ...
+		// -> magenta, a dye crafted at every hop (17-23 step cushions).
+		Set<String> redyeFamily = isRedyeSlot(slot, outputItemId) ? Set.copyOf(slot.itemIds()) : null;
+		for (String itemId : orderedIngredientItems(slot, state.counts, resolvingItemIds, outputItemId)) {
 			PlanningState trialState = state.copy();
 			Map<String, Integer> trialRequired = new LinkedHashMap<>(required);
 			int totalRequired = trialRequired.getOrDefault(itemId, 0) + recipeCopies;
 			trialRequired.put(itemId, totalRequired);
-			if (!ensureItem(itemId, totalRequired, trialState, resolvingItemIds)) {
+			boolean ensured;
+			if (redyeFamily != null) {
+				redyeFamilies.push(redyeFamily);
+				try {
+					ensured = ensureItem(itemId, totalRequired, trialState, resolvingItemIds);
+				} finally {
+					redyeFamilies.pop();
+				}
+			} else {
+				ensured = ensureItem(itemId, totalRequired, trialState, resolvingItemIds);
+			}
+			if (!ensured) {
 				if (ReachCraftingMod.diagEnabled()) {
 					ReachCraftingMod.diag(
 						"[chain_debug] ingredient_choice_failed recipe={} output={} slot={} item={} required={}",
@@ -703,8 +734,13 @@ final class ChainCraftPlanner {
 			resolvingItemIds.remove(itemId);
 			return false;
 		}
+		boolean skippedRedye = false;
 		try {
 			for (Candidate candidate : orderedCandidates(candidates, state.counts)) {
+				if (redyesActiveFamily(candidate)) {
+					skippedRedye = true;
+					continue;
+				}
 				int outputPerCraft = Math.max(candidate.displayStack().getCount(), 1);
 				int missing = requiredCount - state.counts.getOrDefault(itemId, 0);
 				int copies = (missing + outputPerCraft - 1) / outputPerCraft;
@@ -744,14 +780,35 @@ final class ChainCraftPlanner {
 				ReachCraftingMod.diag("[chain_debug] ensure_fail reason=no_candidate_succeeded item={} candidates={}", itemId, formatCandidates(candidates));
 			}
 			recordShortfall(itemId, requiredCount, available);
+			// A failure with re-dye recipes held back only holds inside that
+			// slot; elsewhere they are allowed again.
 			FailedEnsure existing = failedEnsureMemo.get(itemId);
-			if (existing == null || requiredCount < existing.requiredCount()) {
+			if (!skippedRedye && (existing == null || requiredCount < existing.requiredCount())) {
 				failedEnsureMemo.put(itemId, new FailedEnsure(requiredCount, available));
 			}
 			return false;
 		} finally {
 			resolvingItemIds.remove(itemId);
 		}
+	}
+
+	/** Re-dye families being filled further up this path (planIngredientSlots). */
+	private final java.util.ArrayDeque<Set<String>> redyeFamilies = new java.util.ArrayDeque<>();
+
+	/** A recipe that consumes a member of a re-dye family being filled above. */
+	private boolean redyesActiveFamily(Candidate candidate) {
+		if (redyeFamilies.isEmpty()) {
+			return false;
+		}
+		Set<String> accepted = candidate.ingredientSummary().acceptedItemIds();
+		for (Set<String> family : redyeFamilies) {
+			for (String itemId : family) {
+				if (accepted.contains(itemId)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private void recordShortfall(String itemId, int requiredCount, int available) {
@@ -867,11 +924,11 @@ final class ChainCraftPlanner {
 		// string) or no recipes at all. Colored variants are intentionally
 		// dyed player property; automation must never eat them, and asking
 		// players to quarantine them is not acceptable.
-		boolean selfReferentialSlot = recipeOutputItemId != null && slot.itemIds().contains(recipeOutputItemId);
+		boolean selfReferentialSlot = isRedyeSlot(slot, recipeOutputItemId);
 		List<String> eligible = slot.itemIds().stream()
 			.filter(itemId -> !resolvingItemIds.contains(itemId))
 			.filter(itemId -> virtualCounts.getOrDefault(itemId, 0) > 0 || recipesByOutput.containsKey(itemId))
-			.filter(itemId -> !selfReferentialSlot || isFamilyBaseMember(itemId, slot.itemIds()))
+			.filter(itemId -> !selfReferentialSlot || isUndyed(itemId))
 			.toList();
 		// Unobtainable choices can only fail, so they skip the scoring and
 		// the resolver and go last; ensureItem turns each away at once (still
@@ -902,6 +959,15 @@ final class ChainCraftPlanner {
 		return List.copyOf(reordered);
 	}
 
+	/**
+	 * The variant resolver's pick among a slot's choices when none is held.
+	 * It runs the full resolver over every recipe in each choice's
+	 * collection, copying the whole count map per variant, and the search
+	 * asks the same question at every depth and on every probe: it was 96%
+	 * of planning time on long dye chains (cushions, ~300 ms a probe). The
+	 * answer only depends on the counts of items those collections accept,
+	 * so it is remembered per start counts by exactly those.
+	 */
 	private Optional<String> resolveIngredientChoiceWithExistingPlanner(List<String> itemIds, Map<String, Integer> virtualCounts) {
 		if (itemIds.size() <= 1 || minecraft.gui.screen() == null) {
 			return Optional.empty();
@@ -909,6 +975,47 @@ final class ChainCraftPlanner {
 		if (itemIds.stream().anyMatch(itemId -> virtualCounts.getOrDefault(itemId, 0) > 0)) {
 			return Optional.empty();
 		}
+		if (!remembering || stateMemo == null) {
+			return computeIngredientChoice(itemIds, virtualCounts);
+		}
+		Map<String, Integer> relevant = new java.util.TreeMap<>();
+		for (String itemId : itemIds) {
+			for (Candidate candidate : recipesByOutput.getOrDefault(itemId, List.of())) {
+				if (candidate.collection() == null) {
+					continue;
+				}
+				for (String input : stateMemo.collectionInputs.computeIfAbsent(candidate.recipeId(), this::acceptedInputs)) {
+					int count = virtualCounts.getOrDefault(input, 0);
+					if (count > 0) {
+						relevant.put(input, count);
+					}
+				}
+			}
+		}
+		List<Object> key = List.of(itemIds, relevant);
+		Optional<String> known = stateMemo.resolverChoices.get(key);
+		if (known != null) {
+			return known;
+		}
+		Optional<String> choice = computeIngredientChoice(itemIds, virtualCounts);
+		stateMemo.resolverChoices.put(key, choice);
+		return choice;
+	}
+
+	private Set<String> acceptedInputs(RecipeDisplayId recipeId) {
+		Set<String> inputs = new HashSet<>();
+		for (RecipeCollection collection : player.getRecipeBook().getCollections()) {
+			if (collection.getRecipes().stream().noneMatch(entry -> entry.id().equals(recipeId))) {
+				continue;
+			}
+			for (RecipeDisplayEntry entry : collection.getRecipes()) {
+				inputs.addAll(RecipeIngredientSummary.fromDisplay(entry.display(), context).acceptedItemIds());
+			}
+		}
+		return inputs;
+	}
+
+	private Optional<String> computeIngredientChoice(List<String> itemIds, Map<String, Integer> virtualCounts) {
 		AvailableItemSnapshot availableItems = AvailableItemSnapshot.capture(player, minecraft.gui.screen());
 		for (String itemId : itemIds) {
 			for (Candidate candidate : recipesByOutput.getOrDefault(itemId, List.of())) {
@@ -948,25 +1055,120 @@ final class ChainCraftPlanner {
 		return Optional.empty();
 	}
 
-	/** A family member that can be produced without consuming the family. */
-	private boolean isFamilyBaseMember(String itemId, List<String> familyItemIds) {
-		List<Candidate> recipes = recipesByOutput.getOrDefault(itemId, List.of());
-		if (recipes.isEmpty()) {
-			return true;
+	/** Dye color prefixes, longest first so light_blue_ wins over blue_. */
+	private static final List<String> COLOR_PREFIXES = java.util.Arrays.stream(net.minecraft.world.item.DyeColor.values())
+		.map(color -> color.getSerializedName() + "_")
+		.sorted(Comparator.comparingInt(String::length).reversed())
+		.toList();
+
+	/** "minecraft:red_wool_slab" -> "minecraft:wool_slab"; null for an item with no color. */
+	static String colorFamily(String itemId) {
+		if (itemId == null) {
+			return null;
 		}
-		for (Candidate recipe : recipes) {
-			boolean usesFamily = false;
-			for (String inputId : recipe.ingredientSummary().acceptedItemIds()) {
-				if (familyItemIds.contains(inputId)) {
-					usesFamily = true;
-					break;
-				}
+		int colon = itemId.indexOf(':');
+		String path = itemId.substring(colon + 1);
+		for (String prefix : COLOR_PREFIXES) {
+			if (path.startsWith(prefix) && path.length() > prefix.length()) {
+				return itemId.substring(0, colon + 1) + path.substring(prefix.length());
 			}
-			if (!usesFamily) {
+		}
+		return null;
+	}
+
+	/**
+	 * A re-dye slot: one that takes the output's own family in other colors
+	 * (dye + any wool, bed, wool slab, cushion...). Vanilla's newer re-dye
+	 * recipes list every color but the output's, so "the slot accepts the
+	 * output" alone missed them, and the planner re-dyed slab into slab.
+	 */
+	/** A recipe with a re-dye slot (see isRedyeSlot): chain steps place it by hand. */
+	static boolean isRedyeRecipe(RecipeIngredientSummary summary, String outputItemId) {
+		for (RecipeIngredientSummary.IngredientSlot slot : summary.slots()) {
+			if (!slot.isEmpty() && isRedyeSlot(slot, outputItemId)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static boolean isRedyeSlot(RecipeIngredientSummary.IngredientSlot slot, String outputItemId) {
+		if (outputItemId == null) {
+			return false;
+		}
+		if (slot.itemIds().contains(outputItemId)) {
+			return true;
+		}
+		String family = colorFamily(outputItemId);
+		if (family == null) {
+			return false;
+		}
+		int members = 0;
+		for (String itemId : slot.itemIds()) {
+			if (family.equals(colorFamily(itemId)) && ++members >= 2) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private final Map<String, Boolean> undyedMemo = new HashMap<>();
+
+	/**
+	 * Whether automation may consume this item to fill a re-dye slot: it is
+	 * not a colored variant someone dyed. Colored variants are the player's
+	 * intentionally dyed property; automation must never eat them, and asking
+	 * players to quarantine them is not acceptable. An item with no color, or
+	 * no recipe, is undyed. A colored item is undyed when some recipe makes it
+	 * from undyed items outside its own color family: white wool (string) and
+	 * so white wool slabs, a plain bundle or shulker box; not red wool (only
+	 * dyeing makes it) and so not red wool slabs, beds or cushions either.
+	 */
+	private boolean isUndyed(String itemId) {
+		return isUndyed(itemId, new HashSet<>());
+	}
+
+	private boolean isUndyed(String itemId, Set<String> visiting) {
+		Boolean known = undyedMemo.get(itemId);
+		if (known != null) {
+			return known;
+		}
+		String family = colorFamily(itemId);
+		List<Candidate> recipes = recipesByOutput.getOrDefault(itemId, List.of());
+		if (family == null || recipes.isEmpty()) {
+			undyedMemo.put(itemId, true);
+			return true;
+		}
+		if (!visiting.add(itemId)) {
+			return false;
+		}
+		boolean undyed = false;
+		for (Candidate recipe : recipes) {
+			boolean allSlots = true;
+			for (RecipeIngredientSummary.IngredientSlot slot : recipe.ingredientSummary().slots()) {
+				if (slot.isEmpty()) {
+					continue;
+				}
+				boolean slotOk = false;
+				for (String input : slot.itemIds()) {
+					if (!family.equals(colorFamily(input)) && isUndyed(input, visiting)) {
+						slotOk = true;
+						break;
+					}
+				}
+				if (!slotOk) {
+					allSlots = false;
+					break;
+				}
+			}
+			if (allSlots) {
+				undyed = true;
+				break;
+			}
+		}
+		visiting.remove(itemId);
+		undyedMemo.put(itemId, undyed);
+		return undyed;
 	}
 
 	private Comparator<String> compareIngredientChoices(Map<String, Integer> virtualCounts, Map<String, Integer> scores) {
