@@ -63,6 +63,7 @@ public class ReachCraftingModClient implements ClientModInitializer {
 		NearbyContainerDryRun.init();
 		RecipeBookChunkedScheduler.init();
 		ChainCraftabilityCache.init();
+		StandInRecipes.init();
 		ChainCraftPopupController.init();
 		ChainCraftController.init();
 		BulkChainCraftController.init();
