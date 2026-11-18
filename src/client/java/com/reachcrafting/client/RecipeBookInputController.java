@@ -637,7 +637,12 @@ final class RecipeBookInputController {
 		if (alt) {
 			AutoCraftController.consumeQuickCraft();
 		}
-		releasePendingHeldRecipe(currentModifierState(ctrl, false, alt));
+		// Exactly the modifiers the harness asked for. currentModifierState
+		// also counts a real key released in the last few ticks, so a Ctrl
+		// tapped in another window while the suite ran once turned a plain
+		// click into a nearby request (rtc-no-ctrl pulled from the chest).
+		boolean altRequested = alt && ReachCraftingConfig.get().altAsRequestKey();
+		releasePendingHeldRecipe(new ModifierState(ctrl, false, altRequested, ctrl || altRequested));
 	}
 
 	/** Harness: queue like held clicks but never release (no modifier went down), so the queue preview stays up. */
