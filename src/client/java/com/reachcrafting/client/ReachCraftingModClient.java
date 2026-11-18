@@ -45,8 +45,8 @@ public class ReachCraftingModClient implements ClientModInitializer {
 	public static void sendChat(String message, net.minecraft.network.chat.Component suffix) {
 		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Effortless Crafting] " + message)
-				.withStyle(net.minecraft.ChatFormatting.GOLD).append(suffix));
+			client.player.displayClientMessage(net.minecraft.network.chat.Component.literal("[Effortless Crafting] " + message)
+				.withStyle(net.minecraft.ChatFormatting.GOLD).append(suffix), false);
 		}
 	}
 
