@@ -482,17 +482,67 @@ public final class ChainCraftabilityCache {
 		CHAIN_CRAFTABLE
 	}
 
-	private static int dfsOperations = 0;
 
-	private static VerifyResult verifyExact(LightRecipe recipe, Map<String, Integer> directlyAvailableCounts, Map<String, List<LightRecipe>> localRecipesByOutput) {
-		dfsOperations = 0;
-		Map<String, Integer> state = new java.util.HashMap<>(directlyAvailableCounts);
-		return verifyRecipe(recipe, 1, state, new HashSet<>(), 0, localRecipesByOutput);
+	/**
+	 * Counts during one verification: the available counts as an untouched
+	 * base, this search's changes on top, and an undo log so a failed branch
+	 * rolls back only what it changed. Every backtrack used to copy the whole
+	 * count map (inventory plus every nearby container, hundreds of items),
+	 * up to 2000 times per recipe for all ~1250 recipes: a 16 s freeze on a
+	 * 25-dispenser request next to a big storage room.
+	 */
+	private static final class CountState {
+		private final Map<String, Integer> base;
+		private final Map<String, Integer> overlay = new java.util.HashMap<>();
+		private final ArrayList<String> logKeys = new ArrayList<>();
+		private final ArrayList<Integer> logOld = new ArrayList<>();
+		/**
+		 * This search's operation count, against the 2000 cap. It was one
+		 * static counter: the background refresh and a click's synchronous
+		 * one run at the same time, each reset it per recipe, and neither
+		 * search ever reached the cap.
+		 */
+		private int operations;
+
+		private CountState(Map<String, Integer> base) {
+			this.base = base;
+		}
+
+		int get(String itemId) {
+			Integer value = overlay.get(itemId);
+			return value != null ? value : base.getOrDefault(itemId, 0);
+		}
+
+		void set(String itemId, int value) {
+			logKeys.add(itemId);
+			logOld.add(overlay.get(itemId));
+			overlay.put(itemId, value);
+		}
+
+		int mark() {
+			return logKeys.size();
+		}
+
+		void rollback(int mark) {
+			for (int i = logKeys.size() - 1; i >= mark; i--) {
+				String itemId = logKeys.remove(i);
+				Integer old = logOld.remove(i);
+				if (old == null) {
+					overlay.remove(itemId);
+				} else {
+					overlay.put(itemId, old);
+				}
+			}
+		}
 	}
 
-	private static VerifyResult verifyRecipe(LightRecipe recipe, int craftsNeeded, Map<String, Integer> state, Set<ResourceLocation> resolving, int depth, Map<String, List<LightRecipe>> localRecipesByOutput) {
+	private static VerifyResult verifyExact(LightRecipe recipe, Map<String, Integer> directlyAvailableCounts, Map<String, List<LightRecipe>> localRecipesByOutput) {
+		return verifyRecipe(recipe, 1, new CountState(directlyAvailableCounts), new HashSet<>(), 0, localRecipesByOutput);
+	}
+
+	private static VerifyResult verifyRecipe(LightRecipe recipe, int craftsNeeded, CountState state, Set<ResourceLocation> resolving, int depth, Map<String, List<LightRecipe>> localRecipesByOutput) {
 		if (depth > 6) return VerifyResult.NOT_CRAFTABLE;
-		if (dfsOperations++ > 2000) return VerifyResult.NOT_CRAFTABLE;
+		if (state.operations++ > 2000) return VerifyResult.NOT_CRAFTABLE;
 
 		if (!resolving.add(recipe.recipeId)) {
 			return VerifyResult.NOT_CRAFTABLE; // Cycle detected
@@ -518,15 +568,15 @@ public final class ChainCraftabilityCache {
 		return anyBacktracked ? VerifyResult.CHAIN_CRAFTABLE : VerifyResult.DIRECTLY_CRAFTABLE;
 	}
 
-	private static VerifyResult fulfillRequirement(List<String> options, int needed, Map<String, Integer> state, Set<ResourceLocation> resolving, int depth, Map<String, List<LightRecipe>> localRecipesByOutput) {
-		if (dfsOperations++ > 2000) return VerifyResult.NOT_CRAFTABLE;
+	private static VerifyResult fulfillRequirement(List<String> options, int needed, CountState state, Set<ResourceLocation> resolving, int depth, Map<String, List<LightRecipe>> localRecipesByOutput) {
+		if (state.operations++ > 2000) return VerifyResult.NOT_CRAFTABLE;
 
 		// 1. Greedily consume what we already have
 		for (String option : options) {
-			int available = state.getOrDefault(option, 0);
+			int available = state.get(option);
 			if (available > 0) {
 				int consume = Math.min(available, needed);
-				state.put(option, available - consume);
+				state.set(option, available - consume);
 				needed -= consume;
 				if (needed <= 0) return VerifyResult.DIRECTLY_CRAFTABLE;
 			}
@@ -539,18 +589,17 @@ public final class ChainCraftabilityCache {
 
 			for (LightRecipe producer : producers) {
 				int craftsNeeded = (needed + producer.outputCount - 1) / producer.outputCount;
-				Map<String, Integer> stateBackup = new java.util.HashMap<>(state);
-
+				int mark = state.mark();
+				
 				VerifyResult prodResult = verifyRecipe(producer, craftsNeeded, state, resolving, depth, localRecipesByOutput);
 				if (prodResult != VerifyResult.NOT_CRAFTABLE) {
 					int produced = craftsNeeded * producer.outputCount;
 					int remainder = produced - needed;
-					state.put(option, state.getOrDefault(option, 0) + remainder);
+					state.set(option, state.get(option) + remainder);
 					return VerifyResult.CHAIN_CRAFTABLE;
 				}
-
-				state.clear();
-				state.putAll(stateBackup);
+				
+				state.rollback(mark);
 			}
 		}
 		return VerifyResult.NOT_CRAFTABLE;
