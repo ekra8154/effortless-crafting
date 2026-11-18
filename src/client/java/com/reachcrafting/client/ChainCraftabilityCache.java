@@ -273,6 +273,7 @@ public final class ChainCraftabilityCache {
 
 		if (synchronous) {
 			Computed computed = compute(allRecipes, gridSlotCount, registryAccess, indexStale, baseIndex, baseByOutput, counts);
+			noteSlowRecompute(computed.classifyNanos(), false, computed.index().size());
 			apply(thisGeneration, computed, knownCount, gridSlotCount, inventoryHash, nearbyRevision, reachableSignature);
 			PerformanceProfiler.record(
 				"chain.cache_sync_recompute",
@@ -285,6 +286,7 @@ public final class ChainCraftabilityCache {
 		pendingAsyncGeneration = thisGeneration;
 		backgroundTask = java.util.concurrent.CompletableFuture.runAsync(() -> {
 			Computed computed = compute(allRecipes, gridSlotCount, registryAccess, indexStale, baseIndex, baseByOutput, counts);
+			client.execute(() -> noteSlowRecompute(computed.classifyNanos(), true, computed.index().size()));
 			client.execute(() -> {
 				if (pendingAsyncGeneration == thisGeneration) {
 					pendingAsyncGeneration = 0;
@@ -302,12 +304,30 @@ public final class ChainCraftabilityCache {
 		});
 	}
 
+	/** A craftability pass over this long (index rebuilds not counted) is logged even with perf logging off. */
+	private static final long SLOW_RECOMPUTE_NANOS = 250_000_000L;
+
+	/**
+	 * A craftability recompute once froze a click for 16 s next to a big
+	 * storage room (a full counts-map copy on every backtrack, and a shared
+	 * search cap two recomputes kept resetting). Logged so that comes back
+	 * as a visible line, and so the e2e scenario can forbid it.
+	 */
+	private static void noteSlowRecompute(long nanos, boolean async, int recipes) {
+		if (nanos < SLOW_RECOMPUTE_NANOS) {
+			return;
+		}
+		com.reachcrafting.ReachCraftingMod.diag("[chain_cache] slow_recompute ms={} async={} recipes={}",
+			nanos / 1_000_000, async, recipes);
+	}
+
 	private record Computed(
 		List<LightRecipe> index,
 		Map<String, List<LightRecipe>> byOutput,
 		Classification local,
 		Classification merged,
-		int directlyAvailable
+		int directlyAvailable,
+		long classifyNanos
 	) {
 	}
 
@@ -341,11 +361,13 @@ public final class ChainCraftabilityCache {
 		// containers. The smart sort ranks in-inventory results above ones
 		// that would need chest withdrawals. When nearby adds nothing the
 		// merged map is the SAME instance and the second pass is skipped.
+		long classifyStart = System.nanoTime();
 		Classification local = classify(localRecipeIndex, localRecipesByOutput, counts.local());
 		Classification merged = counts.merged() == counts.local()
 			? local
 			: classify(localRecipeIndex, localRecipesByOutput, counts.merged());
-		return new Computed(localRecipeIndex, localRecipesByOutput, local, merged, counts.merged().size());
+		return new Computed(localRecipeIndex, localRecipesByOutput, local, merged, counts.merged().size(),
+			System.nanoTime() - classifyStart);
 	}
 
 	/** Publish a recompute's result; render thread only. */
