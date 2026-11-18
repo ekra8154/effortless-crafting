@@ -13,7 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -171,7 +171,7 @@ final class ScanForMore {
 	}
 
 	private static String itemName(String itemId) {
-		Identifier id = Identifier.tryParse(itemId);
+		ResourceLocation id = ResourceLocation.tryParse(itemId);
 		if (id == null) {
 			return itemId;
 		}

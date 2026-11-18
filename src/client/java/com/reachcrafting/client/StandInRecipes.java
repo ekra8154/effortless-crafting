@@ -21,7 +21,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.ClientRecipeBook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.IoSupplier;
@@ -171,7 +171,7 @@ public final class StandInRecipes {
 		ALIASES.clear();
 		SUMMARIES.clear();
 		try {
-			Map<Identifier, IoSupplier<InputStream>> files = new TreeMap<>();
+			Map<ResourceLocation, IoSupplier<InputStream>> files = new TreeMap<>();
 			ServerPacksSource.createVanillaPackSource()
 				.listResources(PackType.SERVER_DATA, "minecraft", "recipe", (location, supplier) -> files.put(location, supplier));
 			DynamicOps<JsonElement> ops = client.level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
@@ -181,7 +181,7 @@ public final class StandInRecipes {
 			int failed = 0;
 			// Sorted by file name, so a recipe keeps its id across sessions
 			// (the recent-recipes list stores display ids).
-			for (Map.Entry<Identifier, IoSupplier<InputStream>> file : files.entrySet()) {
+			for (Map.Entry<ResourceLocation, IoSupplier<InputStream>> file : files.entrySet()) {
 				String path = file.getKey().getPath();
 				String recipeKey = "minecraft:" + path.substring("recipe/".length(), path.length() - ".json".length());
 				Recipe<?> recipe;
@@ -235,7 +235,7 @@ public final class StandInRecipes {
 	}
 
 	private static String itemId(ItemStack stack) {
-		return stack.getItem().builtInRegistryHolder().key().identifier().toString();
+		return stack.getItem().builtInRegistryHolder().key().location().toString();
 	}
 
 	// -------------------------------------------------------------- discovery
