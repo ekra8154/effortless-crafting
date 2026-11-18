@@ -599,6 +599,7 @@ public final class NearbyContainerCache {
 		}
 
 		ContainerContents normalized = observed.normalized();
+		ReachCraftingConfig.get().noteExperiencedItemIds(normalized.itemCounts().keySet());
 		ContainerSnapshot previous = SNAPSHOTS.get(key);
 		// The flags count too: an enchanted bow swapped for a plain one keeps
 		// the totals but changes what crafting may take.

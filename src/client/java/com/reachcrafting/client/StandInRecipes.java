@@ -56,6 +56,8 @@ public final class StandInRecipes {
 	private static final Map<ResourceLocation, StandIn> BY_ID = new HashMap<>();
 	/** Ids the book is told it contains right now (stand-ins in effect). */
 	private static Set<ResourceLocation> active = Set.of();
+	/** Locked recipes placed by clicks this session, so a refusal is noticed for them too. */
+	private static final Set<ResourceLocation> PLACED = new HashSet<>();
 	private static Object loadedFor;
 	private static boolean[] discovered = new boolean[0];
 	private static int discoveredGeneration = Integer.MIN_VALUE;
@@ -71,6 +73,8 @@ public final class StandInRecipes {
 	private static long gridChangedAt;
 	private static boolean gridChecked;
 	private static long ticks;
+	private static int lastGeneration = Integer.MIN_VALUE;
+	private static int lastKnownSize = -1;
 
 	private StandInRecipes() {
 	}
@@ -82,6 +86,24 @@ public final class StandInRecipes {
 	/** A recipe the book shows although the player has not unlocked it. */
 	public static boolean isStandIn(RecipeHolder<?> recipe) {
 		return recipe != null && active.contains(recipe.id());
+	}
+
+	/**
+	 * Whether a place for this recipe must go by clicks: Locked Recipes is
+	 * on here and the player has not unlocked it. Independent of the book's
+	 * Discovered view, because on this lineage the chain planner already
+	 * plans through every synced recipe, and a chain may reach a locked step
+	 * before the book's next sync (which also waits for work to finish).
+	 */
+	public static boolean placesByClicks(RecipeHolder<?> recipe) {
+		Minecraft client = Minecraft.getInstance();
+		ReachCraftingConfig config = ReachCraftingConfig.get();
+		if (recipe == null || client.player == null || !config.enabled()
+			|| config.lockedRecipes() == ReachCraftingConfig.LockedRecipes.OFF || disabledHere
+			|| BANNED.contains(recipe.id()) || !ensureLoaded(client) || !BY_ID.containsKey(recipe.id())) {
+			return false;
+		}
+		return !realKnown(client).contains(recipe.id());
 	}
 
 	/** RecipeBook.contains for the client player's book: true for stand-ins in effect. */
@@ -300,6 +322,7 @@ public final class StandInRecipes {
 				standIns = List.of();
 				BY_ID.clear();
 				active = Set.of();
+				PLACED.clear();
 				BANNED.clear();
 				disabledHere = false;
 				workedHere = false;
@@ -310,8 +333,13 @@ public final class StandInRecipes {
 		}
 		watchGrid(client);
 		// A server unlock removes a stand-in (it is known for real now), a
-		// new experienced item may add some: checked every second, cheap.
-		if (ticks % 20 == 0) {
+		// new experienced item may add some: resync as soon as either moves,
+		// and once a second regardless.
+		int generation = ReachCraftingConfig.get().experiencedGeneration();
+		int knownSize = realKnown(client).size();
+		if (generation != lastGeneration || knownSize != lastKnownSize || ticks % 20 == 0) {
+			lastGeneration = generation;
+			lastKnownSize = knownSize;
 			refreshRequested = true;
 		}
 		if (refreshRequested && !isWorkRunning()) {
@@ -368,6 +396,7 @@ public final class StandInRecipes {
 			ReachCraftingMod.diag("[stand_in] place recipe={} copies=0 reason=no_inputs", recipe.id());
 			return;
 		}
+		PLACED.add(recipe.id());
 		int copies = ManualRecipePlacer.placeCrafts(client, summary, choices, target, false,
 			recipe.id().toString(), placedCopies > 0);
 		ReachCraftingMod.diag("[stand_in] place recipe={} max={} had={} copies={}", recipe.id(), useMaxItems, placedCopies, copies);
@@ -412,7 +441,7 @@ public final class StandInRecipes {
 	 * crafted on this server yet (doLimitedCrafting).
 	 */
 	private static void watchGrid(Minecraft client) {
-		if (active.isEmpty() || disabledHere) {
+		if ((active.isEmpty() && PLACED.isEmpty()) || disabledHere) {
 			return;
 		}
 		AbstractContainerMenu menu = client.player.containerMenu;
@@ -452,7 +481,7 @@ public final class StandInRecipes {
 	 * refusal only bans that one recipe.
 	 */
 	public static void onContainerInput(int slotId) {
-		if (slotId != 0 || workedHere || active.isEmpty()) {
+		if (slotId != 0 || workedHere || (active.isEmpty() && PLACED.isEmpty())) {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -482,8 +511,13 @@ public final class StandInRecipes {
 		if (gridItems.isEmpty()) {
 			return null;
 		}
-		for (ResourceLocation id : active) {
+		Set<ResourceLocation> candidates = new HashSet<>(active);
+		candidates.addAll(PLACED);
+		for (ResourceLocation id : candidates) {
 			StandIn standIn = BY_ID.get(id);
+			if (standIn != null && realKnown(Minecraft.getInstance()).contains(id)) {
+				continue;
+			}
 			if (standIn == null || standIn.slots().size() != gridItems.size()) {
 				continue;
 			}
