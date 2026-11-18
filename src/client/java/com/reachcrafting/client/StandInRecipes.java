@@ -28,7 +28,7 @@ import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
@@ -464,7 +464,7 @@ public final class StandInRecipes {
 			// Like the server: whatever else is in the grid goes back first.
 			for (int slot = 1; slot <= gridSlots; slot++) {
 				if (!menu.getSlot(slot).getItem().isEmpty()) {
-					client.gameMode.handleContainerInput(containerId, slot, 0, ContainerInput.QUICK_MOVE, client.player);
+					client.gameMode.handleInventoryMouseClick(containerId, slot, 0, ClickType.QUICK_MOVE, client.player);
 				}
 			}
 			choices = ManualRecipePlacer.resolveSlotChoicesFromInventory(menu, summary, false);
