@@ -54,7 +54,7 @@ public abstract class MultiPlayerGameModeMixin {
 		// ignores a place for it, so it is placed by clicks instead (or sent
 		// as the real recipe once that is known). Checked before the enabled
 		// gate: a stand-in id must never reach the server.
-		if (com.reachcrafting.client.StandInRecipes.isStandIn(recipeId)) {
+		if (com.reachcrafting.client.StandInRecipes.placesByClicks(recipeId)) {
 			ci.cancel();
 			com.reachcrafting.client.StandInRecipes.place(Minecraft.getInstance(), containerId, recipeId, useMaxItems);
 			return;
