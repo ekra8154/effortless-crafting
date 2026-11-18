@@ -94,15 +94,15 @@ public final class StandInRecipes {
 	 * plans through every synced recipe, and a chain may reach a locked step
 	 * before the book's next sync (which also waits for work to finish).
 	 */
-	public static boolean placesByClicks(RecipeHolder<?> recipe) {
+	public static boolean placesByClicks(Recipe<?> recipe) {
 		Minecraft client = Minecraft.getInstance();
 		ReachCraftingConfig config = ReachCraftingConfig.get();
 		if (recipe == null || client.player == null || !config.enabled()
 			|| config.lockedRecipes() == ReachCraftingConfig.LockedRecipes.OFF || disabledHere
-			|| BANNED.contains(recipe.id()) || !ensureLoaded(client) || !BY_ID.containsKey(recipe.id())) {
+			|| BANNED.contains(recipe.getId()) || !ensureLoaded(client) || !BY_ID.containsKey(recipe.getId())) {
 			return false;
 		}
-		return !realKnown(client).contains(recipe.id());
+		return !realKnown(client).contains(recipe.getId());
 	}
 
 	/** RecipeBook.contains for the client player's book: true for stand-ins in effect. */
@@ -395,7 +395,7 @@ public final class StandInRecipes {
 			ReachCraftingMod.diag("[stand_in] place recipe={} copies=0 reason=no_inputs", recipe.getId());
 			return;
 		}
-		PLACED.add(recipe.id());
+		PLACED.add(recipe.getId());
 		int copies = ManualRecipePlacer.placeCrafts(client, summary, choices, target, false,
 			recipe.getId().toString(), placedCopies > 0);
 		ReachCraftingMod.diag("[stand_in] place recipe={} max={} had={} copies={}", recipe.getId(), useMaxItems, placedCopies, copies);
