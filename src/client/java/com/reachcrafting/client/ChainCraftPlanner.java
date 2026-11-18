@@ -135,7 +135,7 @@ final class ChainCraftPlanner {
 		 * for those keys. Every collection, because the resolver switches to
 		 * the largest one that holds the clicked recipe.
 		 */
-		private final Map<RecipeDisplayId, Set<String>> collectionInputs = new HashMap<>();
+		private final Map<ResourceLocation, Set<String>> collectionInputs = new HashMap<>();
 
 		private StateMemo(Map<String, Integer> startCounts) {
 			this.startCounts = startCounts;
@@ -1007,14 +1007,14 @@ final class ChainCraftPlanner {
 		return choice;
 	}
 
-	private Set<String> acceptedInputs(RecipeDisplayId recipeId) {
+	private Set<String> acceptedInputs(ResourceLocation recipeId) {
 		Set<String> inputs = new HashSet<>();
 		for (RecipeCollection collection : player.getRecipeBook().getCollections()) {
-			if (collection.getRecipes().stream().noneMatch(entry -> entry.id().equals(recipeId))) {
+			if (collection.getRecipes().stream().noneMatch(holder -> holder.id().equals(recipeId))) {
 				continue;
 			}
-			for (RecipeDisplayEntry entry : collection.getRecipes()) {
-				inputs.addAll(RecipeIngredientSummary.fromDisplay(entry.display(), context).acceptedItemIds());
+			for (RecipeHolder<?> holder : collection.getRecipes()) {
+				inputs.addAll(RecipeIngredientSummary.fromRecipe(holder, gridSlotCount).acceptedItemIds());
 			}
 		}
 		return inputs;

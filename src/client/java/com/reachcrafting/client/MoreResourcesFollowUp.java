@@ -150,7 +150,7 @@ final class MoreResourcesFollowUp {
 			pendingStart = null;
 			return;
 		}
-		boolean craftingScreen = client.gui.screen() instanceof CraftingScreen || client.gui.screen() instanceof InventoryScreen;
+		boolean craftingScreen = client.screen instanceof CraftingScreen || client.screen instanceof InventoryScreen;
 		if (pendingStart != null && craftingScreen && isIdle()) {
 			PendingStart start = pendingStart;
 			pendingStart = null;
@@ -160,7 +160,7 @@ final class MoreResourcesFollowUp {
 		if (finished == null) {
 			return;
 		}
-		String screenName = client.gui.screen() == null ? "null" : client.gui.screen().getClass().getSimpleName();
+		String screenName = client.screen == null ? "null" : client.screen.getClass().getSimpleName();
 		if (!screenName.equals(lastScreenName)) {
 			ReachCraftingMod.diag("[more_found] waiting screen={} idle={} gone_ticks={}", screenName, isIdle(), screenGoneTicks);
 			lastScreenName = screenName;

@@ -13,7 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -56,8 +56,8 @@ final class ScanForMore {
 		return Component.literal(" [Scan for more]").withStyle(style -> style
 			.withColor(ChatFormatting.AQUA)
 			.withUnderlined(true)
-			.withClickEvent(new ClickEvent.RunCommand(COMMAND))
-			.withHoverEvent(new HoverEvent.ShowText(Component.literal(
+			.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, COMMAND))
+			.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(
 				"Open every container in reach again: the cache only knows what each held when last opened."))));
 	}
 
@@ -142,16 +142,15 @@ final class ScanForMore {
 			return Set.of();
 		}
 		Map<String, Set<String>> inputsByOutput = new HashMap<>();
-		net.minecraft.util.context.ContextMap context = net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(client.level);
 		for (net.minecraft.client.gui.screens.recipebook.RecipeCollection collection : client.player.getRecipeBook().getCollections()) {
-			for (net.minecraft.world.item.crafting.display.RecipeDisplayEntry entry : collection.getRecipes()) {
-				ItemStack output = RecipeVariantResolver.resolveDisplayStack(entry.display(), context);
+			for (net.minecraft.world.item.crafting.RecipeHolder<?> entry : collection.getRecipes()) {
+				ItemStack output = RecipeVariantResolver.resolveDisplayStack(entry, client);
 				if (output.isEmpty()) {
 					continue;
 				}
 				String outputId = BuiltInRegistries.ITEM.getKey(output.getItem()).toString();
 				inputsByOutput.computeIfAbsent(outputId, k -> new LinkedHashSet<>())
-					.addAll(RecipeIngredientSummary.fromDisplay(entry.display(), context).acceptedItemIds());
+					.addAll(RecipeIngredientSummary.fromRecipe(entry, 9).acceptedItemIds());
 			}
 		}
 		Set<String> wanted = new LinkedHashSet<>(requestItems);
@@ -171,10 +170,10 @@ final class ScanForMore {
 	}
 
 	private static String itemName(String itemId) {
-		Identifier id = Identifier.tryParse(itemId);
+		ResourceLocation id = ResourceLocation.tryParse(itemId);
 		if (id == null) {
 			return itemId;
 		}
-		return new ItemStack(BuiltInRegistries.ITEM.getValue(id)).getHoverName().getString();
+		return new ItemStack(BuiltInRegistries.ITEM.get(id)).getHoverName().getString();
 	}
 }
