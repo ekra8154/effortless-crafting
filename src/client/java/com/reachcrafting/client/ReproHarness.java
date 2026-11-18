@@ -639,7 +639,7 @@ public final class ReproHarness {
 				}
 				ExistingOutputRetrievalController.setEnabled(false);
 				RecipeBookClickCapture.HeldRecipeAction action = new RecipeBookClickCapture.HeldRecipeAction(
-					entry.id(), collection, stack, InputConstants.MOUSE_BUTTON_LEFT, false);
+					entry.id(), collection, stack, org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT, false);
 				for (int run = 0; run < 4; run++) {
 					scanOnce(client, action, from, to, run % 2 == 1);
 				}
