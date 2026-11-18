@@ -172,7 +172,7 @@ public final class StandInRecipes {
 		SUMMARIES.clear();
 		try {
 			Map<Identifier, IoSupplier<InputStream>> files = new TreeMap<>();
-			ServerPacksSource.createVanillaPackSource().fullResources()
+			ServerPacksSource.createVanillaPackSource()
 				.listResources(PackType.SERVER_DATA, "minecraft", "recipe", (location, supplier) -> files.put(location, supplier));
 			DynamicOps<JsonElement> ops = client.level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 			FeatureFlagSet features = client.level.enabledFeatures();
@@ -187,7 +187,7 @@ public final class StandInRecipes {
 				Recipe<?> recipe;
 				try (InputStream in = file.getValue().get()) {
 					JsonElement json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-					var result = Recipe.DIRECT_CODEC.parse(ops, json);
+					var result = Recipe.CODEC.parse(ops, json);
 					if (result.error().isPresent()) {
 						failed++;
 						continue;
