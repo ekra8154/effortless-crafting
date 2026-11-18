@@ -637,7 +637,7 @@ final class GridPreview {
 			: null;
 		ItemStack displayStack = action.displayStack() != null ? action.displayStack() : ItemStack.EMPTY;
 		return List.of(
-			action.recipeId().index(),
+			action.recipeId(),
 			action.explicitVariantSelection(),
 			System.identityHashCode(action.collection()),
 			System.identityHashCode(displayStack.getItem()),
