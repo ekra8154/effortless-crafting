@@ -581,6 +581,9 @@ public final class ChainCraftController {
 				plan.finalRecipeCopies(),
 				plan.steps().size()
 			);
+			if (!BulkChainCraftController.isActive()) {
+				MoreResourcesFollowUp.onChainRunComplete(plan);
+			}
 			return;
 		}
 		activeRun = activeRun.withWaiting(false, 0);

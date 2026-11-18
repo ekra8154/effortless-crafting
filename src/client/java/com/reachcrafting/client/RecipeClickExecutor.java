@@ -46,6 +46,10 @@ final class RecipeClickExecutor {
 		HeldRecipeQueueState state
 	) {
 		AvailableItemSnapshot availableItems = AvailableItemSnapshot.capture(player, screen);
+		if (!ChainCraftController.isActive() && !BulkChainCraftController.isActive()) {
+			// A request of the player's own, not a running chain's step.
+			MoreResourcesFollowUp.disarm("new_click");
+		}
 		boolean nearbyBulkMaxMode = allowNearbyChests && refillableBulkMaxMode;
 		boolean effectiveCraftAll = craftAll && !nearbyBulkMaxMode;
 		boolean vanillaShiftClick = effectiveCraftAll && !forceDryRun && !allowNearbyChests;
@@ -563,6 +567,10 @@ final class RecipeClickExecutor {
 							displayStack != null ? displayStack.copy() : ItemStack.EMPTY
 						);
 					}
+					if (!chainOffer.get().maxRequest() && (bulkFamily == null || bulkVariantTotal <= chainPlan.finalRecipeCopies())) {
+						MoreResourcesFollowUp.arm(chainSelection, allowNearbyChests, true,
+							chainOffer.get().requestedRecipeCopies(), chainPlan.finalRecipeCopies());
+					}
 					ChainCraftPopupController.handleBulkChainPlan(
 						chainPlan,
 						chainSelection,
@@ -622,6 +630,10 @@ final class RecipeClickExecutor {
 					}
 					ChainCraftPopupController.handlePlanWithVariantSwitching(chainPlan, popupRequestedCopies, chainMissingMessage, variantTotalCopies, armContinuation);
 					return;
+				}
+				if (!chainOffer.get().maxRequest()) {
+					MoreResourcesFollowUp.arm(chainSelection, allowNearbyChests, false,
+						chainOffer.get().requestedRecipeCopies(), chainPlan.finalRecipeCopies());
 				}
 				ChainCraftPopupController.handlePlan(chainPlan, popupRequestedCopies, false, chainMissingMessage);
 				return;
@@ -1381,7 +1393,8 @@ final class RecipeClickExecutor {
 		int requestedClicks
 	) {
 		String resolvedItemId = BuiltInRegistries.ITEM.getKey(selectedRecipe.displayStack().getItem()).toString();
-		boolean selfReferentialRecipe = selectedRecipe.ingredientSummary().acceptedItemIds().contains(resolvedItemId);
+		// Lockstep with executeRecipeButtonClick's re-dye test.
+		boolean selfReferentialRecipe = ChainCraftPlanner.isRedyeRecipe(selectedRecipe.ingredientSummary(), resolvedItemId);
 		boolean canOfferChainCraft = (deficitReport.hasMissingIngredients()
 				|| (selfReferentialRecipe && AutoCraftController.isBulkModeEnabled()))
 			&& (autoCraftRequested || AutoCraftController.isBulkModeEnabled() || DynamicAutoCraft.chainsWithoutAlt())

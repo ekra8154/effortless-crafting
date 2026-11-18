@@ -142,6 +142,7 @@ public final class BulkChainCraftController {
 			if (activeSession.completedCopies() > 0) {
 				ReachCraftingConfig.get().noteRecentRecipe(activeSession.selection().recipeId());
 			}
+			MoreResourcesFollowUp.onBulkChainStop(aborted, activeSession.selection(), activeSession.completedCopies());
 			String status = aborted ? "terminated" : "complete";
 			String itemName = activeSession.selection().displayStack().getHoverName().getString();
 			// Degraded 1.20.1 summary: no crafted amounts (accounting is not
@@ -534,7 +535,7 @@ public final class BulkChainCraftController {
 	// Must stay in lockstep with the chainAvailableCounts construction in
 	// RecipeClickExecutor.executeRecipeButtonClick so per-iteration replans
 	// see the same availability the original offer was planned against.
-	private static Map<String, Integer> collectAvailableCounts(Minecraft client, boolean allowNearby) {
+	static Map<String, Integer> collectAvailableCounts(Minecraft client, boolean allowNearby) {
 		AvailableItemSnapshot availableItems = AvailableItemSnapshot.capture(client.player, client.screen);
 		Map<String, Integer> counts = new LinkedHashMap<>(availableItems.totalCounts());
 		if (allowNearby && ReachCraftingConfig.get().cacheContainersForFasterSearch()) {
