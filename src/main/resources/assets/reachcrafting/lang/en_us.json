@@ -227,5 +227,8 @@
   "message.reachcrafting.retrieve_then_craft.none_craftable": "Retrieved %s %s. Not enough resources to make the remaining %s.",
   "popup.reachcrafting.chain_crafting.variant_message": "Output variant switching can reach up to %s of the %s requested. Complete with chain crafting?",
   "popup.reachcrafting.chain_crafting.bulk_variant_message": "Output variant switching can reach up to %s of the %s requested. Bulk chain craft?",
-  "popup.reachcrafting.chain_crafting.bulk_variant_max_message": "Output variant switching can bulk chain craft up to %s across variants. Continue?"
+  "popup.reachcrafting.chain_crafting.bulk_variant_max_message": "Output variant switching can bulk chain craft up to %s across variants. Continue?",
+  "popup.reachcrafting.chain_crafting.more_found_title": "More Resources Found",
+  "popup.reachcrafting.chain_crafting.more_found_message": "The chests held more than expected. Craft %s more %s? (%s of %s)",
+  "message.reachcrafting.chain_crafting.more_found_always": "More resources found. Crafting %s more %s (%s of %s)."
 }
