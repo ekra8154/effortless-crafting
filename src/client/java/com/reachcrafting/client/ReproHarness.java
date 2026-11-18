@@ -95,6 +95,8 @@ public final class ReproHarness {
 	private static String pendingBulkItem;
 	private static PendingKind pendingKind = PendingKind.CRAFT;
 	private static int pendingRetrieveCount = -1;
+	/** `craft ... bulk`: the sticky bulk latch is on, as when the player latched Alt before queueing. */
+	private static boolean pendingBulkCraft;
 	private static boolean pendingCtrl;
 	private static boolean pendingBulkLatch = true;
 	private static int pendingTimeoutTicks;
@@ -278,6 +280,7 @@ public final class ReproHarness {
 				pendingNoAlt = false;
 				pendingHold = false;
 				pendingBook = false;
+				pendingBulkCraft = false;
 				for (int i = 2; i < parts.length; i++) {
 					if (parts[i].startsWith("count=")) {
 						pendingRetrieveCount = Integer.parseInt(parts[i].substring("count=".length()));
@@ -293,6 +296,8 @@ public final class ReproHarness {
 						pendingHold = true;
 					} else if (parts[i].equals("book")) {
 						pendingBook = true;
+					} else if (parts[i].equals("bulk")) {
+						pendingBulkCraft = true;
 					}
 				}
 				pendingBulkLatch = false;
@@ -568,11 +573,19 @@ public final class ReproHarness {
 					continue; // a renamed stand-in (ViaBackwards); the plain item's own recipe exists
 				}
 				ExistingOutputRetrievalController.setEnabled(false);
-				AutoCraftController.setEnabledMode(ReachCraftingConfig.AutoCraftMode.NORMAL);
+				// Bulk: latched, so the queue counts past what is craftable now
+				// and the release runs a bulk session (alt is not held then).
+				boolean bulkCraft = pendingBulkCraft;
+				AutoCraftController.setEnabledMode(bulkCraft
+					? ReachCraftingConfig.AutoCraftMode.BULK
+					: ReachCraftingConfig.AutoCraftMode.NORMAL);
+				if (bulkCraft) {
+					noAlt = true;
+				}
 				autoConfirmTicks = 400;
 				ReachCraftingMod.diag(
-					"[repro_harness] craft armed recipe id={} item={} ctrl={} shift={} alt={} count={} handling={}",
-					entry.id(), itemId, ctrl, shift, !noAlt, count < 0 ? "1" : String.valueOf(count),
+					"[repro_harness] craft armed recipe id={} item={} ctrl={} shift={} alt={} bulk={} count={} handling={}",
+					entry.id(), itemId, ctrl, shift, !noAlt, bulkCraft, count < 0 ? "1" : String.valueOf(count),
 					ReachCraftingConfig.get().existingOutputHandling());
 				if (pendingHold) {
 					RecipeBookInputController.getInstance().harnessQueueHold(entry.id(), collection, stack, Math.max(count, 1));
