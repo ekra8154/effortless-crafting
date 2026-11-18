@@ -626,7 +626,7 @@ public final class ReproHarness {
 	 * run; digest must match across runs, or remembering changed an answer.
 	 */
 	private static void previewScan(Minecraft client, String itemId, int from, int to) {
-		if (!(client.gui.screen() instanceof CraftingScreen)) {
+		if (!(client.screen instanceof CraftingScreen)) {
 			ReachCraftingMod.LOGGER.warn("[repro_harness] previewscan needs an open crafting table");
 			return;
 		}

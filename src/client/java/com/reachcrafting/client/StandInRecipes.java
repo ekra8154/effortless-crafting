@@ -387,7 +387,7 @@ public final class StandInRecipes {
 			client.getConnection().searchTrees().updateRecipes(book, client.level);
 		}
 		RecipeButtonNearbyIndicator.clearCaches();
-		if (client.gui.screen() instanceof RecipeUpdateListener listener) {
+		if (client.screen instanceof RecipeUpdateListener listener) {
 			listener.recipesUpdated();
 		}
 	}
