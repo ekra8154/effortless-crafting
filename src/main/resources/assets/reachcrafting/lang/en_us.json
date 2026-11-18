@@ -225,5 +225,8 @@
   "popup.reachcrafting.chain_crafting.partial_message_limited": "Not enough %s for %s %s. Craft %s instead?",
   "popup.reachcrafting.chain_crafting.bulk_partial_message_limited": "Not enough %s for %s %s. Bulk chain craft %s instead?",
   "message.reachcrafting.chain_crafting.partial_always_limited": "Not enough %s for %s %s. Proceeding with %s instead.",
-  "message.reachcrafting.chain_crafting.bulk_partial_always_limited": "Not enough %s for %s %s. Bulk chain crafting %s instead."
+  "message.reachcrafting.chain_crafting.bulk_partial_always_limited": "Not enough %s for %s %s. Bulk chain crafting %s instead.",
+  "popup.reachcrafting.chain_crafting.more_found_title": "More Resources Found",
+  "popup.reachcrafting.chain_crafting.more_found_message": "The chests held more than expected. Craft %s more %s? (%s of %s)",
+  "message.reachcrafting.chain_crafting.more_found_always": "More resources found. Crafting %s more %s (%s of %s)."
 }
