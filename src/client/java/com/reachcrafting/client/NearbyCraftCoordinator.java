@@ -117,6 +117,9 @@ final class NearbyCraftCoordinator {
 		CacheWarmupSession session = new CacheWarmupSession(this, client, player, level, gameMode, cameraEntity, request);
 		if (!session.canStart()) {
 			RecipeBookChunkedScheduler.forceVisibleRecipeBookRefresh();
+			if (request.onFinish() != null) {
+				request.onFinish().accept(0);
+			}
 			return;
 		}
 
