@@ -457,7 +457,8 @@ final class RecipeClickExecutor {
 		if (deficitReport.hasMissingIngredients()) {
 			ReachCraftingModClient.sendDebugChat("Missing from inventory: " + deficitReport.compactMissingSummary());
 			if (!useDryRun && !canOfferChainCraft) {
-				ReachCraftingModClient.sendMissingIngredientsChat(missingMessage);
+				ScanForMore.noteShortRequest(ingredientSummary.acceptedItemIds());
+				ReachCraftingModClient.sendMissingIngredientsChat(missingMessage, allowNearbyChests);
 			}
 		} else {
 			ReachCraftingModClient.sendDebugChat("Ready: " + outputLabel);
@@ -669,7 +670,8 @@ final class RecipeClickExecutor {
 				);
 			}
 			if (!useDryRun) {
-				ReachCraftingModClient.sendMissingIngredientsChat(missingMessage);
+				ScanForMore.noteShortRequest(ingredientSummary.acceptedItemIds());
+				ReachCraftingModClient.sendMissingIngredientsChat(missingMessage, allowNearbyChests);
 			}
 		}
 

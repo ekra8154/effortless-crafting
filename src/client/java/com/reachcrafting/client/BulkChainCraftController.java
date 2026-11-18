@@ -170,7 +170,8 @@ public final class BulkChainCraftController {
 		if (returnLeftovers
 			&& client.player != null
 			&& (client.screen instanceof CraftingScreen || client.screen instanceof InventoryScreen)) {
-			ContainerUtils.flushCraftingGrid(client, true, false);
+			// The player is still at the table: bring it back after the return.
+			ContainerUtils.flushCraftingGrid(client, true, false, true);
 		}
 	}
 

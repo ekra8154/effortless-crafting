@@ -47,6 +47,10 @@ abstract class BaseCraftSession implements CraftSession {
 		ReachCraftingModClient.sendBulkSummaryChat(message);
 	}
 
+	protected void sendMissingIngredientsChat(String message, boolean scanLink) {
+		ReachCraftingModClient.sendMissingIngredientsChat(message, scanLink);
+	}
+
 	protected void sendMissingIngredientsChat(String message) {
 		ReachCraftingModClient.sendMissingIngredientsChat(message);
 	}

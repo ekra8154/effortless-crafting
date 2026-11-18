@@ -59,7 +59,7 @@ public final class ChainCraftPopupController {
 		boolean downgraded = requestedRecipeCopies > plan.finalRecipeCopies();
 		if (mode == ReachCraftingConfig.ChainCraftingMode.ALWAYS) {
 			if (downgraded) {
-				ReachCraftingModClient.sendChainCraftChat(alwaysPartialMessage(plan, requestedRecipeCopies).getString());
+				sendPartialChat(plan, alwaysPartialMessage(plan, requestedRecipeCopies));
 			}
 			ChainCraftController.start(plan);
 			return;
@@ -67,7 +67,7 @@ public final class ChainCraftPopupController {
 		if (PromptExpectation.matchesChain(plan)) {
 			// The preview (or the orange dot) already showed this chain.
 			if (downgraded) {
-				ReachCraftingModClient.sendChainCraftChat(alwaysPartialMessage(plan, requestedRecipeCopies).getString());
+				sendPartialChat(plan, alwaysPartialMessage(plan, requestedRecipeCopies));
 			}
 			ChainCraftController.start(plan);
 			return;
@@ -88,7 +88,7 @@ public final class ChainCraftPopupController {
 		}
 		if (mode == ReachCraftingConfig.ChainCraftingMode.ALWAYS) {
 			if (requestedRecipeCopies > plan.finalRecipeCopies()) {
-				ReachCraftingModClient.sendChainCraftChat(alwaysPartialMessage(plan, requestedRecipeCopies).getString());
+				sendPartialChat(plan, alwaysPartialMessage(plan, requestedRecipeCopies));
 			}
 			onConfirm.run();
 			ChainCraftController.start(plan);
@@ -97,7 +97,7 @@ public final class ChainCraftPopupController {
 		// A prompt that names other variants says more than the preview did.
 		if (variantTotalCopies <= plan.finalRecipeCopies() && PromptExpectation.matchesChain(plan)) {
 			if (requestedRecipeCopies > plan.finalRecipeCopies()) {
-				ReachCraftingModClient.sendChainCraftChat(alwaysPartialMessage(plan, requestedRecipeCopies).getString());
+				sendPartialChat(plan, alwaysPartialMessage(plan, requestedRecipeCopies));
 			}
 			onConfirm.run();
 			ChainCraftController.start(plan);
@@ -166,7 +166,7 @@ public final class ChainCraftPopupController {
 		if (mode == ReachCraftingConfig.ChainCraftingMode.ALWAYS || plan.steps().size() <= 1
 			|| (!switching && PromptExpectation.matchesChain(plan))) {
 			if (downgraded) {
-				ReachCraftingModClient.sendChainCraftChat(bulkAlwaysPartialMessage(plan, requestedRecipeCopies).getString());
+				sendPartialChat(plan, bulkAlwaysPartialMessage(plan, requestedRecipeCopies));
 			}
 			BulkChainCraftController.start(selection, allowNearby, targetCopies, family);
 			return;
@@ -327,6 +327,22 @@ public final class ChainCraftPopupController {
 			requestedRecipeCopies * outputPerCraft,
 			plan.finalRecipeCopies() * outputPerCraft
 		);
+	}
+
+	/**
+	 * The partial-chain chat line, ending in [Scan for more]: what came up
+	 * short is only what the cache knew, and a hopper-fed chest may hold more.
+	 */
+	private static void sendPartialChat(ChainCraftPlan plan, Component message) {
+		java.util.Set<String> needed = new java.util.HashSet<>();
+		if (plan.limitingItemId() != null) {
+			needed.add(plan.limitingItemId());
+		}
+		for (ChainCraftPlan.Step step : plan.steps()) {
+			needed.addAll(step.ingredientSummary().acceptedItemIds());
+		}
+		ScanForMore.noteShortRequest(needed);
+		ReachCraftingModClient.sendChainCraftChat(message.getString(), true);
 	}
 
 	private static Component alwaysPartialMessage(ChainCraftPlan plan, int requestedRecipeCopies) {

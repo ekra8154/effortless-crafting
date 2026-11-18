@@ -45,6 +45,39 @@ public class ReachCraftingModClient implements ClientModInitializer {
 		}
 	}
 
+	/** The gold mod line with a component (a clickable link) appended. */
+	public static void sendChat(String message, net.minecraft.network.chat.Component suffix) {
+		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+		if (client.player != null) {
+			client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Effortless Crafting] " + message)
+				.withStyle(net.minecraft.ChatFormatting.GOLD).append(suffix));
+		}
+	}
+
+	/** A missing-ingredients line ending in [Scan for more] when nearby containers were in play. */
+	public static void sendMissingIngredientsChat(String message, boolean scanLink) {
+		if (!scanLink || !ScanForMore.available()) {
+			sendMissingIngredientsChat(message);
+			return;
+		}
+		if (ReachCraftingConfig.get().showMissingIngredientsMessage()) {
+			// Only what the cache knew: say so, rather than a flat "Missing".
+			String hedged = message.startsWith("Missing: ") ? "Not found nearby: " + message.substring("Missing: ".length()) : message;
+			sendChat(hedged, ScanForMore.link());
+		}
+	}
+
+	/** A chain line ending in [Scan for more] when nearby containers were in play. */
+	public static void sendChainCraftChat(String message, boolean scanLink) {
+		if (!scanLink || !ScanForMore.available()) {
+			sendChainCraftChat(message);
+			return;
+		}
+		if (ReachCraftingConfig.get().showChainCraftMessages()) {
+			sendChat(message, ScanForMore.link());
+		}
+	}
+
 	public static void sendMissingIngredientsChat(String message) {
 		if (ReachCraftingConfig.get().showMissingIngredientsMessage()) {
 			sendChat(message);
