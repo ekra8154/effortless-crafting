@@ -76,6 +76,7 @@ public final class HelpCommand {
 						.executes(context -> runTopic(StringArgumentType.getString(context, "topic")))))
 				.then(literal("tips").executes(context -> runTips()))
 				.then(literal("settings").executes(HelpCommand::runSettings))
+				.then(literal("scan").executes(context -> ScanForMore.run()))
 			)
 		);
 	}
@@ -97,6 +98,8 @@ public final class HelpCommand {
 			runTips();
 		} else if (parts[0].equals("settings")) {
 			openSettings();
+		} else if (parts[0].equals("scan")) {
+			ScanForMore.run();
 		} else {
 			runTopic(parts[0]);
 		}

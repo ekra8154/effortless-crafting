@@ -797,7 +797,8 @@ final class SearchSession extends BaseCraftSession {
 				String totalMissing = decision.compactMissingSummary();
 				
 				if (!totalMissing.isEmpty() && (!BulkAutoCraftController.isActive() || BulkAutoCraftController.getCompletedRecipeCopies() == 0)) {
-					sendMissingIngredientsChat("Missing: " + totalMissing);
+					ScanForMore.noteShortRequest(ingredientSummary.acceptedItemIds());
+					sendMissingIngredientsChat("Missing: " + totalMissing, true);
 				}
 			}
 			beginResume();
@@ -1707,7 +1708,8 @@ final class SearchSession extends BaseCraftSession {
 				if (!BulkAutoCraftController.isActive() || BulkAutoCraftController.getCompletedRecipeCopies() == 0) {
 					String blockingMissing = updatedDeficit.getBlockingDeficitSummary(ingredientSummary, updatedCounts, originalContext.gridStacks());
 					if (!blockingMissing.isEmpty()) {
-						sendMissingIngredientsChat("Missing: " + blockingMissing);
+						ScanForMore.noteShortRequest(ingredientSummary.acceptedItemIds());
+						sendMissingIngredientsChat("Missing: " + blockingMissing, true);
 					}
 				}
 			} else {
@@ -1735,7 +1737,8 @@ final class SearchSession extends BaseCraftSession {
 			if (!BulkAutoCraftController.isActive() || BulkAutoCraftController.getCompletedRecipeCopies() == 0) {
 				String totalMissing = updatedDeficit.compactMissingSummary();
 				if (!totalMissing.isEmpty()) {
-					sendMissingIngredientsChat("Missing: " + totalMissing);
+					ScanForMore.noteShortRequest(ingredientSummary.acceptedItemIds());
+					sendMissingIngredientsChat("Missing: " + totalMissing, true);
 				}
 			}
 		} else {
