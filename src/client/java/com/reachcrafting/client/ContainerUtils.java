@@ -322,6 +322,10 @@ public final class ContainerUtils {
 		CraftingGridCleaner.flushCraftingGrid(client, allowScreenChange, isStartingNewCraft);
 	}
 
+	public static void flushCraftingGrid(net.minecraft.client.Minecraft client, boolean allowScreenChange, boolean isStartingNewCraft, boolean reopenScreen) {
+		CraftingGridCleaner.flushCraftingGrid(client, allowScreenChange, isStartingNewCraft, reopenScreen);
+	}
+
 	public static boolean isInputQueueActive() {
 		return RecipeBookInputController.getInstance().isInputQueueActive();
 	}

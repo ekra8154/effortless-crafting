@@ -57,10 +57,8 @@ final class CacheWarmupSession extends BaseCraftSession {
 		AvailableItemSnapshot localItems = AvailableItemSnapshot.capture(player, client.screen);
 		this.originalContext = ScreenContextSnapshot.capture(client, cameraEntity, reachDistance(), localItems);
 		NearbyContainerCache.ReachableView reachableView = NearbyContainerCache.getReachableView(level, cameraEntity, reachDistance());
-		this.candidates = NearbyDiscoveryPlanner.uncachedCandidates(
-			NearbyDiscoveryPlanner.findCandidates(level, cameraEntity, reachDistance()),
-			reachableView
-		);
+		List<BlockPos> inReach = NearbyDiscoveryPlanner.findCandidates(level, cameraEntity, reachDistance());
+		this.candidates = request.rescanAll() ? inReach : NearbyDiscoveryPlanner.uncachedCandidates(inReach, reachableView);
 	}
 
 	boolean canStart() {
@@ -164,6 +162,9 @@ final class CacheWarmupSession extends BaseCraftSession {
 		ReachCraftingMod.diag("[retrieval_virtual] warmup finish scanned={} candidates={}", scannedContainers, candidates.size());
 		finishSession(closeContainer);
 		RecipeBookChunkedScheduler.forceVisibleRecipeBookRefresh();
+		if (request.onFinish() != null) {
+			request.onFinish().accept(scannedContainers);
+		}
 	}
 
 	private boolean openNextContainer() {

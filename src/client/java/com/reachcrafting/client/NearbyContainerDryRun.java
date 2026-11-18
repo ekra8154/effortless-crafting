@@ -86,6 +86,11 @@ public final class NearbyContainerDryRun {
 		COORDINATOR.startCacheWarmup(new CacheWarmupRequest(reason));
 	}
 
+	/** Opens every container in reach again, cached or not ("Scan for more"). */
+	static void startRescan(String reason, java.util.function.IntConsumer onFinish) {
+		COORDINATOR.startCacheWarmup(new CacheWarmupRequest(reason, true, onFinish));
+	}
+
 	static void startExistingOutputRetrieval(ExistingOutputRetrievalRequest request) {
 		COORDINATOR.startExistingOutputRetrieval(request);
 	}

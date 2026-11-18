@@ -49,6 +49,16 @@ final class MoreResourcesFollowUp {
 	private static Armed armed;
 	private static Finished finished;
 	private static int settleTicks;
+	/** Ticks without a crafting screen while a finished run waits to be evaluated. */
+	private static int screenGoneTicks;
+	/**
+	 * How long the table may be gone before the offer is dropped. A bulk
+	 * chain's last iteration closes and reopens it, which looked like the
+	 * player leaving and dropped every offer.
+	 */
+	private static final int SCREEN_GRACE_TICKS = 200;
+	/** Screen class last logged while a finished run waits (diagnostics). */
+	private static String lastScreenName = "";
 	private static PendingStart pendingStart;
 	private static long ticks;
 
@@ -113,6 +123,9 @@ final class MoreResourcesFollowUp {
 		}
 		finished = new Finished(current, current.craftedBefore() + craftedCopies);
 		settleTicks = SETTLE_TICKS;
+		screenGoneTicks = 0;
+		lastScreenName = "";
+		ReachCraftingMod.diag("[more_found] finished crafted={} requested={}", finished.craftedCopies(), current.requestedCopies());
 	}
 
 	private static boolean sameOutput(Armed current, ChainCraftPlan plan) {
@@ -147,14 +160,23 @@ final class MoreResourcesFollowUp {
 		if (finished == null) {
 			return;
 		}
+		String screenName = client.gui.screen() == null ? "null" : client.gui.screen().getClass().getSimpleName();
+		if (!screenName.equals(lastScreenName)) {
+			ReachCraftingMod.diag("[more_found] waiting screen={} idle={} gone_ticks={}", screenName, isIdle(), screenGoneTicks);
+			lastScreenName = screenName;
+		}
 		if (!craftingScreen) {
-			// The table was closed (or a popup is up): the offer would have
-			// nowhere to run. Leaving the screen ends the request.
-			if (client.gui.screen() == null) {
+			// The table was closed (or a popup or chest is up): the offer
+			// would have nowhere to run. Gone for good ends the request.
+			// Only idle ticks count: the mod's own container visits and
+			// leftover returns close the table on purpose and reopen it.
+			if (isIdle() && ++screenGoneTicks > SCREEN_GRACE_TICKS) {
+				screenGoneTicks = 0;
 				disarm("screen_closed");
 			}
 			return;
 		}
+		screenGoneTicks = 0;
 		if (!isIdle() || --settleTicks > 0) {
 			return;
 		}
