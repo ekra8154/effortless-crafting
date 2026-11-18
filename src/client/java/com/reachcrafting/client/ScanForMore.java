@@ -56,8 +56,8 @@ final class ScanForMore {
 		return Component.literal(" [Scan for more]").withStyle(style -> style
 			.withColor(ChatFormatting.AQUA)
 			.withUnderlined(true)
-			.withClickEvent(new ClickEvent.RunCommand(COMMAND))
-			.withHoverEvent(new HoverEvent.ShowText(Component.literal(
+			.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, COMMAND))
+			.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(
 				"Open every container in reach again: the cache only knows what each held when last opened."))));
 	}
 
