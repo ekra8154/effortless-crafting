@@ -561,14 +561,14 @@ public final class ReproHarness {
 			return;
 		}
 		RecipeCollection[] collectionOut = new RecipeCollection[1];
-		RecipeHolder<?> recipe = findRecipeFor(client, itemId, collectionOut);
+		Recipe<?> recipe = findRecipeFor(client, itemId, collectionOut);
 		if (recipe == null) {
 			ReachCraftingMod.LOGGER.warn("[repro_harness] no recipe collection found for {}", itemId);
 			return;
 		}
 		ExistingOutputRetrievalController.setEnabled(false);
 		RecipeBookClickCapture.HeldRecipeAction action = new RecipeBookClickCapture.HeldRecipeAction(
-			recipe, recipe.id(), collectionOut[0], RecipeVariantResolver.resolveDisplayStack(recipe, client),
+			recipe, recipe.getId(), collectionOut[0], RecipeVariantResolver.resolveDisplayStack(recipe, client),
 			org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT, false);
 		for (int run = 0; run < 4; run++) {
 			scanOnce(client, action, from, to, run % 2 == 1);

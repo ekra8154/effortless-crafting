@@ -1010,10 +1010,10 @@ final class ChainCraftPlanner {
 	private Set<String> acceptedInputs(ResourceLocation recipeId) {
 		Set<String> inputs = new HashSet<>();
 		for (RecipeCollection collection : player.getRecipeBook().getCollections()) {
-			if (collection.getRecipes().stream().noneMatch(holder -> holder.id().equals(recipeId))) {
+			if (collection.getRecipes().stream().noneMatch(holder -> holder.getId().equals(recipeId))) {
 				continue;
 			}
-			for (RecipeHolder<?> holder : collection.getRecipes()) {
+			for (Recipe<?> holder : collection.getRecipes()) {
 				inputs.addAll(RecipeIngredientSummary.fromRecipe(holder, gridSlotCount).acceptedItemIds());
 			}
 		}

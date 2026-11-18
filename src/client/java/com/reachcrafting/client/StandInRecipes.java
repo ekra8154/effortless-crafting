@@ -25,10 +25,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 
 /**
- * Locked Recipes on the RecipeHolder lineage (1.21.1 and older). Here the
+ * Locked Recipes on the pre-1.21.2 lineage (here 1.20.1, plain Recipe objects). Here the
  * server sends every recipe to the client on join, and the recipe book only
  * hides the ones the player has not unlocked: RecipeBook.contains filters
  * each collection's known list. So a "stand-in" is simply a locked recipe
@@ -49,7 +48,7 @@ public final class StandInRecipes {
 	/** Ticks a laid-out stand-in may wait for its server result before counting as refused. */
 	private static final int VERIFY_TICKS = 40;
 
-	private record StandIn(int index, RecipeHolder<?> holder, String outputId, List<Set<String>> slots) {
+	private record StandIn(int index, Recipe<?> holder, String outputId, List<Set<String>> slots) {
 	}
 
 	private static List<StandIn> standIns = List.of();
@@ -80,8 +79,8 @@ public final class StandInRecipes {
 	}
 
 	/** A recipe the book shows although the player has not unlocked it. */
-	public static boolean isStandIn(RecipeHolder<?> recipe) {
-		return recipe != null && active.contains(recipe.id());
+	public static boolean isStandIn(Recipe<?> recipe) {
+		return recipe != null && active.contains(recipe.getId());
 	}
 
 	/** RecipeBook.contains for the client player's book: true for stand-ins in effect. */
@@ -149,8 +148,8 @@ public final class StandInRecipes {
 		List<StandIn> loaded = new ArrayList<>();
 		BY_ID.clear();
 		SUMMARIES.clear();
-		for (RecipeHolder<?> holder : manager.getRecipes()) {
-			Recipe<?> recipe = holder.value();
+		for (Recipe<?> holder : manager.getRecipes()) {
+			Recipe<?> recipe = holder;
 			if (!(recipe instanceof CraftingRecipe) || recipe.isSpecial() || recipe.isIncomplete()) {
 				continue;
 			}
@@ -170,7 +169,7 @@ public final class StandInRecipes {
 			ItemStack output = recipe.getResultItem(client.level.registryAccess());
 			StandIn standIn = new StandIn(loaded.size(), holder, output.isEmpty() ? null : itemId(output), List.copyOf(slots));
 			loaded.add(standIn);
-			BY_ID.put(holder.id(), standIn);
+			BY_ID.put(holder.getId(), standIn);
 		}
 		ReachCraftingMod.diag("[stand_in] loaded recipes={} failed=0 ms={}", loaded.size(),
 			String.format("%.1f", (System.nanoTime() - start) / 1e6));
@@ -250,7 +249,7 @@ public final class StandInRecipes {
 		if (on) {
 			Set<ResourceLocation> known = realKnown(client);
 			for (StandIn standIn : standIns) {
-				ResourceLocation id = standIn.holder().id();
+				ResourceLocation id = standIn.holder().getId();
 				if (known.contains(id) || BANNED.contains(id)) {
 					continue;
 				}
@@ -330,15 +329,15 @@ public final class StandInRecipes {
 	 * many as fit with useMaxItems. Called from the handlePlaceRecipe choke
 	 * point in place of the packet.
 	 */
-	public static void place(Minecraft client, int containerId, RecipeHolder<?> recipe, boolean useMaxItems) {
-		StandIn standIn = recipe == null ? null : BY_ID.get(recipe.id());
+	public static void place(Minecraft client, int containerId, Recipe<?> recipe, boolean useMaxItems) {
+		StandIn standIn = recipe == null ? null : BY_ID.get(recipe.getId());
 		if (standIn == null || client.player == null || client.level == null) {
 			return;
 		}
 		AbstractContainerMenu menu = client.player.containerMenu;
 		if (menu.containerId != containerId || !(menu instanceof CraftingMenu || menu instanceof InventoryMenu)
 			|| !menu.getCarried().isEmpty()) {
-			ReachCraftingMod.diag("[stand_in] place skipped recipe={} reason=menu", recipe.id());
+			ReachCraftingMod.diag("[stand_in] place skipped recipe={} reason=menu", recipe.getId());
 			return;
 		}
 		int gridSlots = menu instanceof CraftingMenu ? 9 : 4;
@@ -365,16 +364,16 @@ public final class StandInRecipes {
 			target = useMaxItems ? 64 : 1;
 		}
 		if (choices.isEmpty()) {
-			ReachCraftingMod.diag("[stand_in] place recipe={} copies=0 reason=no_inputs", recipe.id());
+			ReachCraftingMod.diag("[stand_in] place recipe={} copies=0 reason=no_inputs", recipe.getId());
 			return;
 		}
 		int copies = ManualRecipePlacer.placeCrafts(client, summary, choices, target, false,
-			recipe.id().toString(), placedCopies > 0);
-		ReachCraftingMod.diag("[stand_in] place recipe={} max={} had={} copies={}", recipe.id(), useMaxItems, placedCopies, copies);
+			recipe.getId().toString(), placedCopies > 0);
+		ReachCraftingMod.diag("[stand_in] place recipe={} max={} had={} copies={}", recipe.getId(), useMaxItems, placedCopies, copies);
 	}
 
 	private static RecipeIngredientSummary summaryOf(StandIn standIn, int gridSlots) {
-		return SUMMARIES.computeIfAbsent(standIn.holder().id() + "#" + gridSlots,
+		return SUMMARIES.computeIfAbsent(standIn.holder().getId() + "#" + gridSlots,
 			key -> RecipeIngredientSummary.fromRecipe(standIn.holder(), gridSlots));
 	}
 
@@ -442,7 +441,7 @@ public final class StandInRecipes {
 		gridChecked = true;
 		StandIn standIn = standInLaidOut(menu, gridSlots);
 		if (standIn != null) {
-			refused(standIn.holder().id());
+			refused(standIn.holder().getId());
 		}
 	}
 
@@ -466,7 +465,7 @@ public final class StandInRecipes {
 		StandIn standIn = standInLaidOut(menu, menu instanceof CraftingMenu ? 9 : 4);
 		if (standIn != null) {
 			workedHere = true;
-			ReachCraftingMod.diag("[stand_in] verified recipe={}", standIn.holder().id());
+			ReachCraftingMod.diag("[stand_in] verified recipe={}", standIn.holder().getId());
 		}
 	}
 

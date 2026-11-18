@@ -633,7 +633,7 @@ final class GridPreview {
 		// Retrieve-first and retrieval plans read the cache whether or not
 		// this compute may pull ingredients from it.
 		Object nearbyView = config.cacheContainersForFasterSearch() && client.getCameraEntity() != null
-			? NearbyContainerCache.getReachableView(client.level, client.getCameraEntity(), player.blockInteractionRange())
+			? NearbyContainerCache.getReachableView(client.level, client.getCameraEntity(), client.gameMode.getPickRange())
 			: null;
 		ItemStack displayStack = action.displayStack() != null ? action.displayStack() : ItemStack.EMPTY;
 		return List.of(

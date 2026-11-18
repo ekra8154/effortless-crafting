@@ -3,7 +3,7 @@ package com.reachcrafting.client.mixin;
 import com.reachcrafting.client.StandInRecipes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.stats.RecipeBook;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,9 +19,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(RecipeBook.class)
 public abstract class ClientRecipeBookMixin {
-	@Inject(method = "contains(Lnet/minecraft/world/item/crafting/RecipeHolder;)Z", at = @At("HEAD"), cancellable = true)
-	private void reachcrafting$standInHolder(RecipeHolder<?> recipe, CallbackInfoReturnable<Boolean> cir) {
-		if (recipe != null && StandInRecipes.bookContains((RecipeBook) (Object) this, recipe.id())) {
+	@Inject(method = "contains(Lnet/minecraft/world/item/crafting/Recipe;)Z", at = @At("HEAD"), cancellable = true)
+	private void reachcrafting$standInHolder(Recipe<?> recipe, CallbackInfoReturnable<Boolean> cir) {
+		if (recipe != null && StandInRecipes.bookContains((RecipeBook) (Object) this, recipe.getId())) {
 			cir.setReturnValue(true);
 		}
 	}

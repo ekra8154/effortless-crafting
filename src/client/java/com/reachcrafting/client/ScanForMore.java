@@ -87,7 +87,7 @@ final class ScanForMore {
 	}
 
 	private static Map<String, Integer> reachableCounts(Minecraft client) {
-		return NearbyContainerCache.getReachableView(client.level, client.getCameraEntity(), client.player.blockInteractionRange())
+		return NearbyContainerCache.getReachableView(client.level, client.getCameraEntity(), client.gameMode.getPickRange())
 			.craftableCounts();
 	}
 
@@ -143,7 +143,7 @@ final class ScanForMore {
 		}
 		Map<String, Set<String>> inputsByOutput = new HashMap<>();
 		for (net.minecraft.client.gui.screens.recipebook.RecipeCollection collection : client.player.getRecipeBook().getCollections()) {
-			for (net.minecraft.world.item.crafting.RecipeHolder<?> entry : collection.getRecipes()) {
+			for (net.minecraft.world.item.crafting.Recipe<?> entry : collection.getRecipes()) {
 				ItemStack output = RecipeVariantResolver.resolveDisplayStack(entry, client);
 				if (output.isEmpty()) {
 					continue;
