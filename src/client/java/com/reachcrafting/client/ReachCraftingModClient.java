@@ -137,8 +137,8 @@ public class ReachCraftingModClient implements ClientModInitializer {
 
 
 
-		net.fabricmc.fabric.api.client.recipe.v1.sync.ClientRecipeSynchronizedEvent.EVENT.register(
-			(client, recipes) -> ChainCraftPlanner.onRecipesSynchronized());
+		// No ClientRecipeSynchronizedEvent in fabric-api for 1.21.9: this version
+		// never gets synchronized recipes, so there is nothing to invalidate on.
 
 		int[] tickCounter = {0};
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
