@@ -129,7 +129,7 @@ final class MoreResourcesFollowUp {
 	}
 
 	private static boolean sameOutput(Armed current, ChainCraftPlan plan) {
-		return net.minecraft.world.item.ItemStack.isSameItemSameComponents(
+		return net.minecraft.world.item.ItemStack.isSameItemSameTags(
 			current.selection().displayStack(), plan.finalOutput());
 	}
 
