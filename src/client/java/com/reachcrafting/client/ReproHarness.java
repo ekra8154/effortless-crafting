@@ -634,7 +634,7 @@ public final class ReproHarness {
 		for (RecipeCollection collection : client.player.getRecipeBook().getCollections()) {
 			for (RecipeDisplayEntry entry : collection.getRecipes()) {
 				ItemStack stack = RecipeVariantResolver.resolveDisplayStack(entry.display(), context);
-				if (stack.isEmpty() || !itemId.equals(stack.getItem().builtInRegistryHolder().key().identifier().toString())) {
+				if (stack.isEmpty() || !itemId.equals(stack.getItem().builtInRegistryHolder().key().location().toString())) {
 					continue;
 				}
 				ExistingOutputRetrievalController.setEnabled(false);
