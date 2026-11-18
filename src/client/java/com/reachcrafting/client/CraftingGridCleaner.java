@@ -10,6 +10,16 @@ final class CraftingGridCleaner {
 	}
 
 	static void flushCraftingGrid(Minecraft client, boolean allowScreenChange, boolean isStartingNewCraft) {
+		flushCraftingGrid(client, allowScreenChange, isStartingNewCraft, isStartingNewCraft);
+	}
+
+	/**
+	 * @param reopenScreen bring the table back after returning pulled
+	 *     resources. A new craft needs it; so does a finished bulk chain,
+	 *     where the player is still at the table (returning used to leave
+	 *     it closed after every bulk chain).
+	 */
+	static void flushCraftingGrid(Minecraft client, boolean allowScreenChange, boolean isStartingNewCraft, boolean reopenScreen) {
 		if (client.player == null || client.player.containerMenu == null) {
 			return;
 		}
@@ -34,7 +44,7 @@ final class CraftingGridCleaner {
 				isStartingNewCraft,
 				client.gui.screen() != null ? client.gui.screen().getClass().getSimpleName() : "<none>"
 			);
-			NearbyContainerDryRun.startReturn(menu, PulledResourcesTracker.getWithdrawnItems(), isStartingNewCraft);
+			NearbyContainerDryRun.startReturn(menu, PulledResourcesTracker.getWithdrawnItems(), reopenScreen);
 			if (NearbyContainerDryRun.isActiveSessionRunning()) {
 				return;
 			}
