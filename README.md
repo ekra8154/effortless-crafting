@@ -199,18 +199,18 @@ Chain crafting extends autocraft by working backward through craftable dependenc
 
 ---
 
-## Locked Recipes
+## Stand-in Recipes
 
-On a new server you usually start with no recipes unlocked, so the book cannot craft a wooden pickaxe from logs even though you have everything it needs. **Locked Recipes** (mod settings) lets the book and chain crafts use vanilla recipes you have not unlocked yet.
+On a new server you usually start with no recipes unlocked, so the book cannot craft a wooden pickaxe from logs even though you have everything it needs. **Stand-in Recipes** (mod settings) shows stand-ins for vanilla recipes you have not unlocked yet, so the book and chain crafts can use them. A stand-in works exactly like the real recipe until the real one unlocks.
 
 - **Discovered** (default): a recipe shows up once you could craft it from items you have had in your inventory or seen in a nearby container in this world, directly or through other crafts. Pick up one oak log and planks, sticks, the crafting table, chests and wooden tools all appear. Discovered recipes stay, like unlocked ones.
 - **All**: every vanilla crafting recipe, as if you had used `/recipe give @s *`.
 - **Off**: only the recipes you have actually unlocked.
 - **Unlocks for real**: the first craft of a locked recipe places its items by clicks, and vanilla then unlocks the recipe as it always does for a craft. From then on it is an ordinary recipe.
-- **Respects the server**: on a server that only allows crafting unlocked recipes, the first attempt comes back empty, nothing is lost, and Locked Recipes turns itself off there with a chat message.
+- **Respects the server**: on a server that only allows crafting unlocked recipes, the first attempt comes back empty, nothing is lost, and Stand-in Recipes turns itself off there with a chat message.
 - **No download**: the recipes come from the game's own files, so the mod stays the same size.
 
-Turn on **Label Stand-In Recipes** (Messages section) to see which book entries are not unlocked yet; the mark disappears when one becomes real.
+Turn on **Label Stand-in Recipes** (Messages section) to see which book entries are not unlocked yet; the mark disappears when one becomes real.
 
 ---
 
