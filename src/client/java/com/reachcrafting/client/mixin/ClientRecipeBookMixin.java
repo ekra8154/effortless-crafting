@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Locked Recipes on this lineage: every recipe is on the client already and
+ * Stand-in Recipes on this lineage: every recipe is on the client already and
  * the book's collections keep only those it contains, so a stand-in is a
  * locked recipe the client player's book is told it contains. Targets
  * RecipeBook because contains lives on the superclass here (see

@@ -46,7 +46,7 @@ public record AvailableItemSnapshot(
 		for (ItemStack stack : player.getInventory().offhand) {
 			addStack(ManualRecipePlacer.isUsableForCrafting(stack) ? inventoryCounts : unusableCounts, stack);
 		}
-		// What this world has seen: Locked Recipes' Discovered mode reads it.
+		// What this world has seen: Stand-in Recipes' Discovered mode reads it.
 		ReachCraftingConfig.get().noteExperiencedItemIds(inventoryCounts.keySet());
 		ReachCraftingConfig.get().noteExperiencedItemIds(unusableCounts.keySet());
 
