@@ -28,7 +28,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 /**
- * Locked Recipes on the RecipeHolder lineage (1.21.1 and older). Here the
+ * Stand-in Recipes on the RecipeHolder lineage (1.21.1 and older). Here the
  * server sends every recipe to the client on join, and the recipe book only
  * hides the ones the player has not unlocked: RecipeBook.contains filters
  * each collection's known list. So a "stand-in" is simply a locked recipe
@@ -89,7 +89,7 @@ public final class StandInRecipes {
 	}
 
 	/**
-	 * Whether a place for this recipe must go by clicks: Locked Recipes is
+	 * Whether a place for this recipe must go by clicks: Stand-in Recipes is
 	 * on here and the player has not unlocked it. Independent of the book's
 	 * Discovered view, because on this lineage the chain planner already
 	 * plans through every synced recipe, and a chain may reach a locked step
@@ -551,7 +551,7 @@ public final class StandInRecipes {
 		if (!workedHere) {
 			disabledHere = true;
 			ReachCraftingMod.LOGGER.info("[stand_in] server refused locked recipe {}: stand-ins off for this server", id);
-			ReachCraftingModClient.sendChat("This server does not allow crafting recipes you have not unlocked, so Locked Recipes is off here.");
+			ReachCraftingModClient.sendChat("This server does not allow crafting recipes you have not unlocked, so Stand-in Recipes are off here.");
 		} else {
 			ReachCraftingMod.LOGGER.info("[stand_in] server refused locked recipe {}: that stand-in is off", id);
 		}
