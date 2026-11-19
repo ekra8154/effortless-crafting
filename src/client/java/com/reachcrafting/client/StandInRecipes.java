@@ -41,7 +41,7 @@ import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
 /**
  * Stand-ins for vanilla crafting recipes the player has not unlocked (the
- * Locked Recipes setting). Since 1.21.2 the server only sends unlocked
+ * Stand-in Recipes setting). Since 1.21.2 the server only sends unlocked
  * recipes, so a fresh player on a server cannot chain a wooden pickaxe from
  * logs even though vanilla crafting itself never checks unlocks.
  *
@@ -629,7 +629,7 @@ public final class StandInRecipes {
 		if (!workedHere) {
 			disabledHere = true;
 			ReachCraftingMod.LOGGER.info("[stand_in] server refused locked recipe {}: stand-ins off for this server", recipeKey);
-			ReachCraftingModClient.sendChat("This server does not allow crafting recipes you have not unlocked, so Locked Recipes is off here.");
+			ReachCraftingModClient.sendChat("This server does not allow crafting recipes you have not unlocked, so Stand-in Recipes are off here.");
 		} else {
 			ReachCraftingMod.LOGGER.info("[stand_in] server refused locked recipe {}: that stand-in is off", recipeKey);
 		}
