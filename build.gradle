@@ -60,13 +60,15 @@ loom {
 			// non-intrusive dev client (no focus steal / taskbar flash, free
 			// cursor). A plain `gradlew runClientRepro` you run by hand leaves
 			// it unset -> normal focused window + grabbed mouse, so you can
-			// play as ReproBot; F6 still toggles the free cursor live.
+			// play as ReproBot; F6 does nothing there (it only toggles the
+			// free cursor in a quiet suite launch).
 			//
 			// NB: this MUST be a project property (-P), not an env var: Gradle's
 			// System.getenv() reads the long-lived DAEMON's environment, so a
 			// reused daemon silently ignores a per-launch env var. -P is
-			// per-invocation and daemon-safe. (Env var kept only as a fallback.)
-			if (project.hasProperty("ecReproQuiet") || System.getenv("EC_REPRO_QUIET") != null) {
+			// per-invocation and daemon-safe. No env-var fallback: a daemon a suite
+			// started would make every later manual launch quiet (and F6-toggleable) too.
+			if (project.hasProperty("ecReproQuiet")) {
 				vmArgs("-Dreachcrafting.repro.quiet=true")
 			}
 		}
