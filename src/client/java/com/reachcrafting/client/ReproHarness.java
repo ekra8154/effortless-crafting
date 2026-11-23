@@ -112,11 +112,13 @@ public final class ReproHarness {
 		return focusBypassTicks > 0;
 	}
 
-	// Dev-only client QoL: -Dreachcrafting.repro.quiet=true (set by the launch
+	// Suite-only client QoL: -Dreachcrafting.repro.quiet=true (set by the launch
 	// scripts via -PecReproQuiet) makes the from-source client non-intrusive
-	// (no focus steal / taskbar flash, free cursor). F6 toggles the cursor live.
+	// (no focus steal / taskbar flash, free cursor). F6 toggles the cursor live,
+	// but only in such a suite launch; normal dev launches and releases ignore F6.
 	private static final boolean QUIET_LAUNCH =
-		"true".equalsIgnoreCase(System.getProperty("reachcrafting.repro.quiet", ""));
+		FabricLoader.getInstance().isDevelopmentEnvironment()
+			&& "true".equalsIgnoreCase(System.getProperty("reachcrafting.repro.quiet", ""));
 	private static boolean freeMouse = QUIET_LAUNCH;
 	private static boolean freeMouseKeyWasDown;
 
@@ -149,11 +151,14 @@ public final class ReproHarness {
 		ReachCraftingMod.setDiagnosticLoggingGate(() -> true);
 		cmdFile = FabricLoader.getInstance().getGameDir().resolve("repro-cmd.txt");
 		ackFile = FabricLoader.getInstance().getGameDir().resolve("repro-cmd.ack");
-		ReachCraftingMod.diag("[repro_harness] armed cmd_file={} quiet_launch={} free_mouse={} (F6 toggles)", cmdFile, QUIET_LAUNCH, freeMouse);
+		ReachCraftingMod.diag("[repro_harness] armed cmd_file={} quiet_launch={} free_mouse={} (F6 toggles only when quiet)", cmdFile, QUIET_LAUNCH, freeMouse);
 		ClientTickEvents.END_CLIENT_TICK.register(ReproHarness::tick);
 	}
 
 	private static void pollFreeMouseToggle(Minecraft client) {
+		if (!QUIET_LAUNCH) {
+			return; // suite launches only, see QUIET_LAUNCH
+		}
 		boolean down = com.mojang.blaze3d.platform.InputConstants.isKeyDown(
 			client.getWindow(), org.lwjgl.glfw.GLFW.GLFW_KEY_F6);
 		if (down && !freeMouseKeyWasDown) {

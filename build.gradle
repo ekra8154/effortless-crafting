@@ -43,7 +43,7 @@ loom {
 			configName = "Repro Client (localhost Paper)"
 			def reproPort = project.hasProperty("ecServerPort") ? project.property("ecServerPort") : "25565"
 			programArgs("--username", "ReproBot", "--quickPlayMultiplayer", "localhost:${reproPort}")
-			if (project.hasProperty("ecReproQuiet") || System.getenv("EC_REPRO_QUIET") != null) {
+			if (project.hasProperty("ecReproQuiet")) {
 				vmArgs("-Dreachcrafting.repro.quiet=true")
 			}
 		}
