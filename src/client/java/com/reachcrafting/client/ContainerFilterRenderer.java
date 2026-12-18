@@ -2,7 +2,7 @@ package com.reachcrafting.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -79,7 +79,7 @@ public final class ContainerFilterRenderer {
 		};
 	}
 
-	private static void renderList(LevelRenderContext context, Level level, Vec3 cameraPos, Set<String> keys, float r, float g, float b) {
+	private static void renderList(LevelSubmitContext context, Level level, Vec3 cameraPos, Set<String> keys, float r, float g, float b) {
 		if (keys.isEmpty()) {
 			return;
 		}

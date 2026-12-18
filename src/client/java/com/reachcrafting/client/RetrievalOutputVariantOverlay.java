@@ -55,27 +55,7 @@ public final class RetrievalOutputVariantOverlay {
 			return false;
 		}
 
-		RecipeBookComponentAccessor componentAccessor = (RecipeBookComponentAccessor) ((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent();
-		RecipeBookPageAccessor pageAccessor = (RecipeBookPageAccessor) componentAccessor.getRecipeBookPage();
-		OverlayRecipeComponent overlay = pageAccessor.getOverlay();
-		if (overlay == null) {
-			return false;
-		}
-
-		ContextMap context = SlotDisplayContext.fromLevel(minecraft.level);
-		int width = componentAccessor.getWidth();
-		int height = componentAccessor.getHeight();
-		overlay.init(
-			groupedCollection,
-			context,
-			pageAccessor.getIsFiltering(),
-			button.getX(),
-			button.getY(),
-			width / 2,
-			(height / 2) + 13,
-			button.getWidth()
-		);
-		return true;
+		return RecipeBookCompat.openOverlay(((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent(), button, groupedCollection);
 	}
 
 	/**

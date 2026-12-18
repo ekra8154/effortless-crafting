@@ -31,7 +31,6 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import com.reachcrafting.client.mixin.BiomeManagerAccessor;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.server.IntegratedServer;
@@ -326,8 +325,10 @@ final class ContainerCacheStore {
 			kind = "lan";
 			address = withoutPort(address);
 		}
-		long hashedSeed = ((BiomeManagerAccessor) client.level.getBiomeManager()).getBiomeZoomSeed();
-		String worldId = kind + ":" + address + ":" + Long.toHexString(hashedSeed);
+		// 26.4 servers no longer send the hashed world seed, which used to tell
+		// apart the worlds a network serves behind one address. The address
+		// alone is the identity now.
+		String worldId = kind + ":" + address;
 		String readable = (kind + "_" + address).replaceAll("[^a-zA-Z0-9._-]", "_");
 		if (readable.length() > 48) {
 			readable = readable.substring(0, 48);

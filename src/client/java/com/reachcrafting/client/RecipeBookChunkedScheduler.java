@@ -71,7 +71,7 @@ public final class RecipeBookChunkedScheduler {
 
 		LinkedHashSet<RecipeCollection> visibleCollections = new LinkedHashSet<>();
 		for (RecipeButton button : buttons) {
-			if (button != null && button.visible && button.getCollection() != null) {
+			if (button != null && button.isVisible() && button.getCollection() != null) {
 				visibleCollections.add(button.getCollection());
 			}
 		}

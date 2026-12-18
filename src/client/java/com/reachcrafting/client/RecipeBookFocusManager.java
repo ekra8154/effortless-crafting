@@ -47,7 +47,7 @@ public final class RecipeBookFocusManager {
 		if (componentAccessor != null) {
 			EditBox searchBox = componentAccessor.getSearchBox();
 			if (searchBox != null && searchBox.isFocused()) {
-				searchBox.setFocused(false);
+				RecipeBookCompat.unfocusSearch(((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent());
 				state.setWasSearchBoxFocusedByMod(true);
 			}
 		}
@@ -61,7 +61,7 @@ public final class RecipeBookFocusManager {
 		if (componentAccessor != null) {
 			EditBox searchBox = componentAccessor.getSearchBox();
 			if (searchBox != null && searchBox.isFocused()) {
-				searchBox.setFocused(false);
+				RecipeBookCompat.unfocusSearch(((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent());
 			}
 		}
 	}
@@ -74,7 +74,7 @@ public final class RecipeBookFocusManager {
 		if (componentAccessor != null) {
 			EditBox searchBox = componentAccessor.getSearchBox();
 			if (searchBox != null) {
-				searchBox.setFocused(true);
+				RecipeBookCompat.focusSearch(((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent());
 				searchBox.setCursorPosition(searchBox.getValue().length());
 				searchBox.setHighlightPos(0);
 			}
@@ -89,8 +89,9 @@ public final class RecipeBookFocusManager {
 
 		RecipeBookComponentAccessor componentAccessor = (RecipeBookComponentAccessor) ((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent();
 		RecipeBookPageAccessor pageAccessor = (RecipeBookPageAccessor) componentAccessor.getRecipeBookPage();
-		OverlayRecipeComponent overlay = pageAccessor.getOverlay();
-		if (overlay != null && overlay.isVisible() && overlay.getRecipeCollection() != null) {
+		OverlayRecipeComponent overlay = componentAccessor.getOverlay();
+		net.minecraft.client.gui.screens.recipebook.RecipeCollection overlayCollection = RecipeBookCompat.openOverlayCollection(overlay);
+		if (overlayCollection != null) {
 			for (Object entry : ((OverlayRecipeComponentAccessor) overlay).getRecipeButtons()) {
 				if (!(entry instanceof AbstractWidget widget) || !widget.isMouseOver(mouseX, mouseY)) {
 					continue;
@@ -101,7 +102,7 @@ public final class RecipeBookFocusManager {
 				}
 				return new RecipeBookClickCapture.HeldRecipeAction(
 					recipeId,
-					overlay.getRecipeCollection(),
+					overlayCollection,
 					ItemStack.EMPTY,
 					InputConstants.MOUSE_BUTTON_LEFT,
 					true

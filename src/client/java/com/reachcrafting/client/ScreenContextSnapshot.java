@@ -1,5 +1,6 @@
 package com.reachcrafting.client;
 
+import com.reachcrafting.client.mixin.MouseHandlerAccessor;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -31,8 +32,8 @@ record ScreenContextSnapshot(
 				BaseCraftSession.findNearestCraftingTable(client.level, cameraEntity, reachDistance),
 				RecipeBookSnapshot.capture(craftingScreen),
 				copyStacks(localItems.gridStacks()),
-				client.mouseHandler.xpos(),
-				client.mouseHandler.ypos()
+				((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getXpos(),
+				((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getYpos()
 			);
 		}
 		if (client.gui.screen() instanceof InventoryScreen inventoryScreen) {
@@ -41,11 +42,11 @@ record ScreenContextSnapshot(
 				null,
 				RecipeBookSnapshot.capture(inventoryScreen),
 				copyStacks(localItems.gridStacks()),
-				client.mouseHandler.xpos(),
-				client.mouseHandler.ypos()
+				((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getXpos(),
+				((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getYpos()
 			);
 		}
-		return new ScreenContextSnapshot(ScreenKind.NONE, null, RecipeBookSnapshot.empty(), List.of(), client.mouseHandler.xpos(), client.mouseHandler.ypos());
+		return new ScreenContextSnapshot(ScreenKind.NONE, null, RecipeBookSnapshot.empty(), List.of(), ((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getXpos(), ((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getYpos());
 	}
 
 	boolean hasReservedGrid() {

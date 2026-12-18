@@ -132,6 +132,9 @@ final class RecipeBookInputController {
 				if (ScrollToPullHandler.handleScroll(currentScreen, mouseX, mouseY, verticalAmount)) {
 					return false;
 				}
+				if (RecipeBookScrollPaging.handle(currentScreen, mouseX, mouseY, verticalAmount)) {
+					return false;
+				}
 				return true;
 			});
 		});

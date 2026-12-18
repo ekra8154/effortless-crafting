@@ -1,5 +1,6 @@
 package com.reachcrafting.client;
 
+import com.reachcrafting.client.mixin.MouseHandlerAccessor;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -98,8 +99,8 @@ public final class OffhandConsolidationController {
 
 	private static void flushAccumulatedScroll(Minecraft client) {
 		if (client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> containerScreen) {
-			double mouseX = client.mouseHandler.xpos() * (double)client.getWindow().getGuiScaledWidth() / (double)client.getWindow().getScreenWidth();
-			double mouseY = client.mouseHandler.ypos() * (double)client.getWindow().getGuiScaledHeight() / (double)client.getWindow().getScreenHeight();
+			double mouseX = ((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getXpos() * (double)client.getWindow().getGuiScaledWidth() / (double)client.getWindow().getScreenWidth();
+			double mouseY = ((MouseHandlerAccessor) client.mouseHandler).reachcrafting$getYpos() * (double)client.getWindow().getGuiScaledHeight() / (double)client.getWindow().getScreenHeight();
 			ScrollToPullHandler.handleScroll(containerScreen, mouseX, mouseY, 0.0D);
 		}
 	}

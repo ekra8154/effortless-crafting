@@ -1,12 +1,13 @@
 package com.reachcrafting.client.mixin;
 
-import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.tabs.TabManager;
+import net.minecraft.client.gui.components.tabs.TabNavigationBar;
+import net.minecraft.client.gui.screens.recipebook.OverlayRecipeComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookPage;
-import net.minecraft.client.gui.screens.recipebook.RecipeBookTabButton;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -14,11 +15,11 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(RecipeBookComponent.class)
 public interface RecipeBookComponentAccessor {
-	@Accessor("tabButtons")
-	List<RecipeBookTabButton> getTabButtons();
+	@Accessor("tabManager")
+	TabManager getTabManager();
 
-	@Accessor("selectedTab")
-	RecipeBookTabButton getSelectedTab();
+	@Accessor("tabBar")
+	TabNavigationBar getTabBar();
 
 	@Accessor("filterButton")
 	CycleButton<Boolean> getFilterButton();
@@ -29,11 +30,9 @@ public interface RecipeBookComponentAccessor {
 	@Accessor("recipeBookPage")
 	RecipeBookPage getRecipeBookPage();
 
-	@Accessor("width")
-	int getWidth();
-
-	@Accessor("height")
-	int getHeight();
+	/** 26.4 moved the variant overlay from the page to the component. */
+	@Accessor("overlay")
+	OverlayRecipeComponent getOverlay();
 
 	@Accessor("minecraft")
 	Minecraft getMinecraft();
@@ -41,18 +40,15 @@ public interface RecipeBookComponentAccessor {
 	@Accessor("menu")
 	RecipeBookMenu getMenu();
 
-	@Invoker("replaceSelected")
-	void invokeReplaceSelected(RecipeBookTabButton button);
-
-	@Invoker("getXOrigin")
-	int invokeGetXOrigin();
-
-	@Invoker("getYOrigin")
-	int invokeGetYOrigin();
-
 	@Invoker("updateCollections")
 	void invokeUpdateCollections(boolean resetPage, boolean filtering);
 
 	@Invoker("sendUpdateSettings")
 	void invokeSendUpdateSettings();
+
+	@Invoker("hideOverlay")
+	void invokeHideOverlay();
+
+	@Invoker("focusOverlay")
+	void invokeFocusOverlay();
 }

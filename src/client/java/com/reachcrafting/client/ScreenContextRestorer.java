@@ -96,8 +96,8 @@ final class ScreenContextRestorer {
 			return;
 		}
 
-		double clampedX = Mth.clamp(context.mouseX(), 0.0D, Math.max(0.0D, client.getWindow().getScreenWidth() - 1.0D));
-		double clampedY = Mth.clamp(context.mouseY(), 0.0D, Math.max(0.0D, client.getWindow().getScreenHeight() - 1.0D));
+		double clampedX = Math.clamp(context.mouseX(), 0.0D, Math.max(0.0D, client.getWindow().getScreenWidth() - 1.0D));
+		double clampedY = Math.clamp(context.mouseY(), 0.0D, Math.max(0.0D, client.getWindow().getScreenHeight() - 1.0D));
 		client.mouseHandler.setIgnoreFirstMove();
 		SDLMouse.SDL_WarpMouseInWindow(client.getWindow().handle(), (float) clampedX, (float) clampedY);
 	}

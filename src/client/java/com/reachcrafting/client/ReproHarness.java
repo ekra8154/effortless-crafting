@@ -56,6 +56,8 @@ import java.nio.file.Path;
  *   set budget <n>                - clickBudgetPerWindow in memory only
  *   warmcache                     - scan uncached containers (logs "warmup finish")
  *   abort                         - what Esc does: abort all sessions, close screen
+ *   server <name>                 - "/server <name>": switch backend behind a proxy
+ *   cachedump                     - log every cached container (cache_entry lines)
  * Progress is logged with the [repro_harness] tag so external scripts can
  * follow the run in logs/latest.log.
  */
@@ -331,6 +333,29 @@ public final class ReproHarness {
 			}
 			case "screen" -> ReachCraftingMod.diag("[repro_harness] screen={}",
 				client.gui.screen() == null ? "null" : client.gui.screen().getClass().getName());
+			case "server" -> {
+				// Behind a proxy (Velocity): "/server <name>" moves the player
+				// to another backend without a disconnect, the way a network's
+				// lobby portal does.
+				if (parts.length < 2 || client.getConnection() == null) {
+					ReachCraftingMod.LOGGER.warn("[repro_harness] server requires a name and a connection");
+					return;
+				}
+				client.getConnection().sendCommand("server " + parts[1]);
+				ReachCraftingMod.diag("[repro_harness] server switch requested to={}", parts[1]);
+			}
+			case "cachedump" -> {
+				// Every container the cache holds right now, one line each,
+				// then a count line the driver waits for.
+				java.util.List<NearbyContainerCache.ContainerSnapshot> snapshots = NearbyContainerCache.snapshotsForStore();
+				for (NearbyContainerCache.ContainerSnapshot snapshot : snapshots) {
+					NearbyContainerCache.ContainerKey key = snapshot.key();
+					ReachCraftingMod.diag("[repro_harness] cache_entry dim={} pos={},{},{} items={}",
+						key.dimension().identifier(), key.anchorPos().getX(), key.anchorPos().getY(), key.anchorPos().getZ(),
+						new java.util.TreeMap<>(snapshot.itemCounts()));
+				}
+				ReachCraftingMod.diag("[repro_harness] cache_dump count={}", snapshots.size());
+			}
 			case "cachereload" -> {
 				// What leaving and rejoining the world does to the container
 				// cache: save it, forget it, load it back from disk. Logs
@@ -472,7 +497,7 @@ public final class ReproHarness {
 				for (net.minecraft.client.gui.screens.recipebook.RecipeButton button
 					: ((com.reachcrafting.client.mixin.RecipeBookPageAccessor) page).getButtons()) {
 					net.minecraft.client.gui.components.AbstractWidget widget = (net.minecraft.client.gui.components.AbstractWidget) (Object) button;
-					if (!widget.visible) {
+					if (!widget.isVisible()) {
 						continue;
 					}
 					int guiX = widget.getX() + 5;

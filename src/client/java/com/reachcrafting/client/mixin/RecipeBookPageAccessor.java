@@ -1,7 +1,7 @@
 package com.reachcrafting.client.mixin;
 
 import net.minecraft.client.gui.screens.recipebook.RecipeBookPage;
-import net.minecraft.client.gui.screens.recipebook.OverlayRecipeComponent;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeButton;
 import net.minecraft.client.gui.components.ImageButton;
 // import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(RecipeBookPage.class)
 public interface RecipeBookPageAccessor {
-	@Accessor("overlay")
-	OverlayRecipeComponent getOverlay();
+	@Accessor("parent")
+	RecipeBookComponent<?> getParent();
 
 	@Accessor("buttons")
 	List<RecipeButton> getButtons();

@@ -99,7 +99,7 @@ public final class VirtualRetrievalRecipeBookEntries {
 		}
 
 		String search = accessor.getSearchBox() != null ? accessor.getSearchBox().getValue().trim().toLowerCase(Locale.ROOT) : "";
-		Object selectedCategory = accessor.getSelectedTab() != null ? accessor.getSelectedTab().getCategory() : null;
+		Object selectedCategory = RecipeBookCompat.selectedCategory(component);
 		List<RecipeCollection> synthetic = new ArrayList<>();
 		for (Candidate candidate : candidates) {
 			if (matchesSelectedCategory(selectedCategory, candidate.category()) && candidate.matchesSearch(search)) {

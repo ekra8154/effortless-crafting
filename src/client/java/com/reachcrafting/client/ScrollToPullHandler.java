@@ -40,7 +40,7 @@ public final class ScrollToPullHandler {
         }
 
         AbstractContainerMenu menu = containerScreen.getMenu();
-        Slot hoveredSlot = ((AbstractContainerScreenAccessor) containerScreen).getHoveredSlot();
+        Slot hoveredSlot = RecipeBookCompat.hoveredSlot(containerScreen);
         Slot resultSlot = findResultSlot(menu);
         if (!(resultSlot instanceof ResultSlot) || !resultSlot.hasItem() || !resultSlot.mayPickup(minecraft.player)) {
             return false;
@@ -287,7 +287,7 @@ public final class ScrollToPullHandler {
         if (!(minecraft.gui.screen() instanceof AbstractContainerScreen<?> containerScreen)) {
             return false;
         }
-        Slot hoveredSlot = ((AbstractContainerScreenAccessor) containerScreen).getHoveredSlot();
+        Slot hoveredSlot = RecipeBookCompat.hoveredSlot(containerScreen);
         return hoveredSlot instanceof ResultSlot;
     }
 

@@ -4,9 +4,19 @@ import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Harness only: parks the cursor over a widget so a screenshot shows its hover state. */
+/**
+ * Raw window-space cursor position. 26.4 dropped the public xpos()/ypos()
+ * getters; screen snapshots read it to warp the cursor back later, and the
+ * harness writes it to park the cursor over a widget for screenshots.
+ */
 @Mixin(MouseHandler.class)
 public interface MouseHandlerAccessor {
+    @Accessor("xpos")
+    double reachcrafting$getXpos();
+
+    @Accessor("ypos")
+    double reachcrafting$getYpos();
+
     @Accessor("xpos")
     void reachcrafting$setXpos(double xpos);
 

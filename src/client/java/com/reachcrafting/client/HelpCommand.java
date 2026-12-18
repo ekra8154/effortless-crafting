@@ -19,7 +19,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -72,7 +72,7 @@ public final class HelpCommand {
 				.then(literal("help")
 					.executes(context -> runIndex())
 					.then(argument("topic", StringArgumentType.word())
-						.suggests((context, builder) -> SharedSuggestionProvider.suggest(suggestions(), builder))
+						.suggests((context, builder) -> SuggestionContext.suggest(suggestions(), builder))
 						.executes(context -> runTopic(StringArgumentType.getString(context, "topic")))))
 				.then(literal("tips").executes(context -> runTips()))
 				.then(literal("settings").executes(HelpCommand::runSettings))

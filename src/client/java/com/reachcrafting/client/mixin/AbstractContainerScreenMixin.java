@@ -93,7 +93,7 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
 	}
 
 	@Inject(method = "extractLabels", at = @At("TAIL"))
-	private void reachcrafting$renderControlDot(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, CallbackInfo ci) {
+	private void reachcrafting$renderControlDot(GuiGraphicsExtractor guiGraphics, CallbackInfo ci) {
 		if (!ReachCraftingConfig.get().enabled()) return;
 		if (ReachCraftingConfig.get().inWorldFilterMode() == ReachCraftingConfig.InWorldFilterMode.NONE) return;
 
@@ -128,7 +128,7 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
 			&& !retrievalModeOn
 			&& com.reachcrafting.client.ContainerUtils.isAutoCraftEnabled()
 			&& ((Object) this instanceof CraftingScreen || (Object) this instanceof InventoryScreen)) {
-			Slot hoveredSlot = ((AbstractContainerScreenAccessor) this).getHoveredSlot();
+			Slot hoveredSlot = com.reachcrafting.client.RecipeBookCompat.hoveredSlot((AbstractContainerScreen<?>) (Object) this);
 			if (hoveredSlot instanceof ResultSlot && reachcrafting$isArrowClickTarget(hoveredSlot, click.x(), click.y())) {
 				if (com.reachcrafting.client.ContainerUtils.isExistingOutputRetrievalEnabled()) {
 					com.reachcrafting.client.ContainerUtils.disableExistingOutputRetrieval();
@@ -146,7 +146,7 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
 			&& ((click.modifiers() & InputConstants.MOD_CONTROL) != 0
 				|| (retrievalModeOn && (click.modifiers() & InputConstants.MOD_ALT) != 0))
 			&& ((Object) this instanceof CraftingScreen || (Object) this instanceof InventoryScreen)) {
-			Slot hoveredSlot = ((AbstractContainerScreenAccessor) this).getHoveredSlot();
+			Slot hoveredSlot = com.reachcrafting.client.RecipeBookCompat.hoveredSlot((AbstractContainerScreen<?>) (Object) this);
 			if (hoveredSlot instanceof ResultSlot && reachcrafting$isArrowClickTarget(hoveredSlot, click.x(), click.y())) {
 				com.reachcrafting.client.ContainerUtils.toggleExistingOutputRetrievalViaResultSlot();
 				cir.setReturnValue(true);
@@ -175,94 +175,6 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
 		if (click.x() >= dotStartX && click.x() <= dotEndX && click.y() >= dotStartY && click.y() <= dotEndY) {
 			NearbyContainerCache.toggleTrackedContainerInclusion();
 			cir.setReturnValue(true);
-		}
-	}
-
-	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
-	private void reachcrafting$onMouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY, CallbackInfoReturnable<Boolean> cir) {
-		if (!ReachCraftingConfig.get().enabled()) return;
-		if (!ReachCraftingConfig.get().recipeBookPageNavigation()) return;
-		if (scrollY == 0.0D) return;
-		if (!((Object) this instanceof CraftingScreen || (Object) this instanceof InventoryScreen)) return;
-		if (!((Object) this instanceof AbstractRecipeBookScreen<?> recipeBookScreen)) return;
-		Minecraft client = Minecraft.getInstance();
-		if (client == null) return;
-		var window = client.getWindow();
-		if (InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
-			|| InputConstants.isKeyDown(InputConstants.KEY_RCONTROL)
-			|| InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
-			|| InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)
-			|| InputConstants.isKeyDown(InputConstants.KEY_LALT)
-			|| InputConstants.isKeyDown(InputConstants.KEY_RALT)) {
-			return;
-		}
-
-		RecipeBookComponent<?> recipeBookComponent = ((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent();
-		if (recipeBookComponent == null || !recipeBookComponent.isVisible()) return;
-		RecipeBookComponentAccessor componentAccessor = (RecipeBookComponentAccessor) recipeBookComponent;
-
-		RecipeBookPage page = componentAccessor.getRecipeBookPage();
-		if (page == null) return;
-
-		RecipeBookPageAccessor pageAccessor = (RecipeBookPageAccessor) page;
-		int bookX = componentAccessor.invokeGetXOrigin();
-		int bookY = componentAccessor.invokeGetYOrigin();
-		int bookMinX = bookX - 30;
-		int bookMaxX = bookX + 147;
-		int bookMinY = bookY;
-		int bookMaxY = bookY + 166;
-		boolean hoveringRecipeBookUi = mouseX >= bookMinX && mouseX <= bookMaxX && mouseY >= bookMinY && mouseY <= bookMaxY;
-		if (!hoveringRecipeBookUi) return;
-
-		int currentPage = pageAccessor.getCurrentPage();
-		int totalPages = Math.max(1, pageAccessor.getTotalPages());
-		int targetPage = currentPage;
-		if (scrollY < 0.0D) {
-			targetPage = Math.min(currentPage + 1, totalPages - 1);
-		} else if (scrollY > 0.0D) {
-			targetPage = Math.max(currentPage - 1, 0);
-		}
-
-		if (targetPage == currentPage) {
-			return;
-		}
-
-		pageAccessor.setCurrentPage(targetPage);
-		pageAccessor.invokeUpdateButtonsForPage();
-		com.reachcrafting.client.RecipeBookChunkedScheduler.noteVisiblePageIndex(targetPage);
-		cir.setReturnValue(true);
-	}
-
-	@Inject(method = "extractSlot", at = @At("HEAD"))
-	private void reachcrafting$renderResultArrow(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
-		if (!ReachCraftingConfig.get().enabled()) return;
-		if (slot instanceof ResultSlot
-			&& ((Object) this instanceof CraftingScreen || (Object) this instanceof InventoryScreen)
-			&& com.reachcrafting.client.ContainerUtils.isExistingOutputRetrievalEnabled()) {
-			RecipeButtonNearbyIndicator.renderRetrievalX(guiGraphics, slot.x + 8, slot.y + 8);
-			return;
-		}
-		if (com.reachcrafting.client.ContainerUtils.isAutoCraftEnabled() && slot instanceof ResultSlot) {
-			if ((Object) this instanceof CraftingScreen || (Object) this instanceof InventoryScreen) {
-				if (com.reachcrafting.client.ContainerUtils.isBulkAutoCraftModeEnabled()) {
-					RecipeButtonNearbyIndicator.renderOrangeArrowOutline(guiGraphics, slot.x + 6, slot.y + 6);
-				}
-				RecipeButtonNearbyIndicator.renderGrayArrow(guiGraphics, slot.x + 6, slot.y + 6);
-			}
-		}
-	}
-
-	// Declared after renderResultArrow on purpose: HEAD injectors run in
-	// declaration order and a cancel skips the ones after it, so the arrow
-	// still draws under the preview's result ghost.
-	@Inject(method = "extractSlot", at = @At("HEAD"), cancellable = true)
-	private void reachcrafting$renderGridPreview(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
-		if (!ReachCraftingConfig.get().enabled()) return;
-		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
-		if (com.reachcrafting.client.GridPreviewRenderer.renderInPlaceOfSlot(guiGraphics, screen, slot)) {
-			// The cancel skips the TAIL output counter too; keep it.
-			com.reachcrafting.client.RecipeOutputCounter.render(guiGraphics, screen, slot);
-			ci.cancel();
 		}
 	}
 
@@ -320,10 +232,15 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
 		com.reachcrafting.client.OffhandConsolidationController.tick(Minecraft.getInstance());
 	}
 
-	@Inject(method = "extractSlot", at = @At("TAIL"))
-	private void reachcrafting$renderOutputCounter(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
-		if (!ReachCraftingConfig.get().enabled()) return;
-		com.reachcrafting.client.RecipeOutputCounter.render(guiGraphics, (AbstractContainerScreen<?>) (Object) this, slot);
+	/** SlotWidgetMixin draws per slot and needs to know whose slots these are. */
+	@Inject(method = "extractSlots", at = @At("HEAD"))
+	private void reachcrafting$beginSlots(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+		com.reachcrafting.client.RecipeBookCompat.setSlotsOwner((AbstractContainerScreen<?>) (Object) this);
+	}
+
+	@Inject(method = "extractSlots", at = @At("TAIL"))
+	private void reachcrafting$endSlots(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+		com.reachcrafting.client.RecipeBookCompat.setSlotsOwner(null);
 	}
 
 	private boolean reachcrafting$isArrowClickTarget(Slot slot, double mouseX, double mouseY) {

@@ -24,13 +24,15 @@ public abstract class OverlayRecipeButtonMixin {
 	@Final
 	OverlayRecipeComponent this$0;
 
-	@Inject(method = "extractWidgetRenderState", at = @At("TAIL"))
-	private void reachcrafting$renderQueuedCount(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+	@Inject(method = "extractContents", at = @At("TAIL"))
+	private void reachcrafting$renderQueuedCount(GuiGraphicsExtractor guiGraphics, CallbackInfo ci) {
 		if (!ReachCraftingConfig.get().enabled()) return;
-		RecipeCollection collection = this$0.getRecipeCollection();
-		if (collection == null) {
+		RecipeCollection collection = ((OverlayRecipeComponentAccessor) this$0).getCollection();
+		if (collection == null || collection == RecipeCollection.EMPTY) {
 			return;
 		}
+		int mouseX = guiGraphics.mouseX();
+		int mouseY = guiGraphics.mouseY();
 
 		AbstractWidget widget = (AbstractWidget) (Object) this;
 		RecipeButtonNearbyIndicator.renderOverlayButton(

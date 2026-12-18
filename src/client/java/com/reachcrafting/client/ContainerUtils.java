@@ -242,9 +242,9 @@ public final class ContainerUtils {
 	}
 
 	public static Vec3 closestPointOnUnitBlock(Vec3 origin, BlockPos pos) {
-		double x = Mth.clamp(origin.x, pos.getX(), pos.getX() + 1.0D);
-		double y = Mth.clamp(origin.y, pos.getY(), pos.getY() + 1.0D);
-		double z = Mth.clamp(origin.z, pos.getZ(), pos.getZ() + 1.0D);
+		double x = Math.clamp(origin.x, pos.getX(), pos.getX() + 1.0D);
+		double y = Math.clamp(origin.y, pos.getY(), pos.getY() + 1.0D);
+		double z = Math.clamp(origin.z, pos.getZ(), pos.getZ() + 1.0D);
 		return new Vec3(x, y, z);
 	}
 

@@ -1845,11 +1845,6 @@ final class RecipeClickExecutor {
 		if (!(minecraft.gui.screen() instanceof AbstractRecipeBookScreen<?> recipeBookScreen)) {
 			return;
 		}
-		RecipeBookComponentAccessor componentAccessor = (RecipeBookComponentAccessor) ((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent();
-		RecipeBookPageAccessor pageAccessor = (RecipeBookPageAccessor) componentAccessor.getRecipeBookPage();
-		OverlayRecipeComponent overlay = pageAccessor.getOverlay();
-		if (overlay != null && overlay.isVisible()) {
-			((com.reachcrafting.client.mixin.OverlayRecipeComponentAccessor) overlay).setIsVisible(false);
-		}
+		RecipeBookCompat.hideOverlay(((AbstractRecipeBookScreenAccessor) recipeBookScreen).getRecipeBookComponent());
 	}
 }

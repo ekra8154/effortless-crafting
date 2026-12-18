@@ -19,6 +19,8 @@ import net.minecraft.util.StringUtil;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import com.reachcrafting.client.ContainerUtils;
+import com.reachcrafting.client.RecipeBookCompat;
+import com.reachcrafting.client.RecipeBookKeyForwarding;
 import org.lwjgl.sdl.SDLKeyboard;
 import org.lwjgl.sdl.SDLKeycode;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(RecipeBookComponent.class)
-public abstract class RecipeBookComponentMixin {
+public abstract class RecipeBookComponentMixin implements RecipeBookKeyForwarding {
 	@Shadow
 	protected EditBox searchBox;
 
@@ -104,8 +106,13 @@ public abstract class RecipeBookComponentMixin {
 	@Shadow
 	protected RecipeBookMenu menu;
 
-	@Shadow
-	public abstract boolean isVisible();
+	/** isVisible is AbstractWidget's in 26.4, and a shadow only sees the target class itself. */
+	private boolean reachcrafting$isVisible() {
+		return ((RecipeBookComponent<?>) (Object) this).isVisible();
+	}
+
+	/** The key the screen already ran through reachcrafting$handleKeyPressed. */
+	private KeyEvent reachcrafting$screenHandledKey;
 
 	@Shadow
 	protected Minecraft minecraft;
@@ -114,10 +121,10 @@ public abstract class RecipeBookComponentMixin {
 	protected abstract void updateCollections(boolean resetPage, boolean filtering);
 
 	@Shadow
-	protected abstract void checkSearchStringUpdate();
+	protected abstract void checkSearchStringUpdate(String string);
 
 	@Inject(method = "init", at = @At("TAIL"))
-	private void reachcrafting$onInit(int width, int height, Minecraft client, boolean isFiltering, CallbackInfo ci) {
+	private void reachcrafting$onInit(int width, int height, Minecraft client, CallbackInfo ci) {
 		if (!ReachCraftingConfig.get().enabled()) return;
 		reachcrafting$dropKeyHeldFromHover = false;
 		reachcrafting$offhandKeyHeldFromHover = false;
@@ -128,7 +135,7 @@ public abstract class RecipeBookComponentMixin {
 		}
 		lastScreenOpenTime = System.currentTimeMillis();
 		reachcrafting$applyAutoFocus();
-		if (manualInit && this.isVisible()) {
+		if (manualInit && this.reachcrafting$isVisible()) {
 			net.minecraft.client.gui.screens.recipebook.RecipeBookPage page = ((RecipeBookComponentAccessor) this).getRecipeBookPage();
 			if (page != null) {
 				RecipeBookPageAccessor pageAccessor = (RecipeBookPageAccessor) page;
@@ -161,7 +168,7 @@ public abstract class RecipeBookComponentMixin {
 	@Inject(method = "mouseClicked", at = @At("HEAD"))
 	private void reachcrafting$onMouseClicked(MouseButtonEvent click, boolean filtering, CallbackInfoReturnable<Boolean> cir) {
 		if (!ReachCraftingConfig.get().enabled()) return;
-		if (this.searchBox != null && this.isVisible() && reachcrafting$isSupportedScreen()) {
+		if (this.searchBox != null && this.reachcrafting$isVisible() && reachcrafting$isSupportedScreen()) {
 			reachcrafting$commitCurrentSearchToHistory();
 			ReachCraftingConfig.setLastSearchText(this.searchBox.getValue());
 		}
@@ -169,7 +176,32 @@ public abstract class RecipeBookComponentMixin {
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void reachcrafting$onKeyPressedHead(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
-		if (!ReachCraftingConfig.get().enabled()) return;
+		if (event == reachcrafting$screenHandledKey) {
+			// AbstractRecipeBookScreenMixin already ran it on the way in.
+			reachcrafting$screenHandledKey = null;
+			return;
+		}
+		Boolean result = reachcrafting$handleKeyPressed(event);
+		if (result != null) {
+			cir.setReturnValue(result);
+		}
+	}
+
+	/**
+	 * Every key the recipe book screen receives, before vanilla sees it.
+	 * 26.3's screen handed each key to the component first; 26.4 only routes
+	 * keys down the focus path, so the screen calls this itself.
+	 * Null lets the key continue; TRUE consumes it; FALSE asks the screen to
+	 * treat it as a hotbar key (digits while searching).
+	 */
+	@Override
+	public Boolean reachcrafting$keyPressedFromScreen(KeyEvent event) {
+		reachcrafting$screenHandledKey = event;
+		return reachcrafting$handleKeyPressed(event);
+	}
+
+	private Boolean reachcrafting$handleKeyPressed(KeyEvent event) {
+		if (!ReachCraftingConfig.get().enabled()) return null;
 		reachcrafting$lastKeyPressedWasToggle = false;
 		if (event.key() == InputConstants.KEY_SPACE
 			&& reachcrafting$isToggleBoundToSpace()
@@ -177,36 +209,32 @@ public abstract class RecipeBookComponentMixin {
 			&& reachcrafting$registerToggleTap()
 			&& reachcrafting$toggleCraftabilityAndClearSearch()) {
 			reachcrafting$lastKeyPressedWasToggle = true;
-			cir.setReturnValue(true);
-			return;
+			return true;
 		}
 		if (ReachCraftingConfig.get().recipeBookPageNavigation()
 			&& (event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT)
 			&& reachcrafting$shouldPageWithArrowKey()) {
 			if (reachcrafting$turnRecipeBookPage(event.key() == InputConstants.KEY_RIGHT)) {
-				cir.setReturnValue(true);
-				return;
+				return true;
 			}
 		}
 		if (this.searchBox != null && this.searchBox.isFocused()) {
 			int key = event.key();
 			if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
 				if (reachcrafting$navigateSearchHistory(key == InputConstants.KEY_UP)) {
-					cir.setReturnValue(true);
-					return;
+					return true;
 				}
 			}
 
 			// If focused, let number keys through to the screen for hotbar switching
 			if (reachcrafting$isDigitKey(key)) {
-				cir.setReturnValue(false);
-				return;
+				return false;
 			}
 		}
 
 		if (event.key() == InputConstants.KEY_LALT || event.key() == InputConstants.KEY_RALT) {
 			ContainerUtils.handleAutoCraftKeyPress();
-			cir.setReturnValue(true);
+			return true;
 		} else if (com.reachcrafting.client.ReachCraftingModClient.toggleCraftableFilterKey.matches(event)) {
 			boolean isSpace = event.key() == InputConstants.KEY_SPACE;
 			boolean requestModifierHeld = com.reachcrafting.client.RecipeBookFocusManager.isControlKeyDown(this.minecraft)
@@ -216,22 +244,21 @@ public abstract class RecipeBookComponentMixin {
 			boolean canToggle = !isSearchBoxFocused
 				|| (isSpace && (this.searchBox.getValue().isEmpty() || reachcrafting$isSearchReadyToReplace()));
 
-			if (this.isVisible() && canToggle && !(isSpace && requestModifierHeld)
+			if (this.reachcrafting$isVisible() && canToggle && !(isSpace && requestModifierHeld)
 				&& reachcrafting$registerToggleTap()) {
 				if (reachcrafting$toggleCraftabilityAndClearSearch()) {
 					reachcrafting$lastKeyPressedWasToggle = true;
-					cir.setReturnValue(true);
-					return;
+					return true;
 				}
 			}
 		} else if (ContainerUtils.isAutoCraftTogglePending()) {
 			ContainerUtils.cancelAutoCraftToggle();
 		}
 
-		if (ReachCraftingConfig.get().typeToFocusSearch() && this.searchBox != null && this.isVisible() && !this.searchBox.isFocused()) {
+		if (ReachCraftingConfig.get().typeToFocusSearch() && this.searchBox != null && this.reachcrafting$isVisible() && !this.searchBox.isFocused()) {
 			if (reachcrafting$isEligibleKey(event)) {
 				boolean textInputWasActive = SDLKeyboard.SDL_TextInputActive(this.minecraft.getWindow().handle());
-				this.searchBox.setFocused(true);
+				RecipeBookCompat.focusSearch((RecipeBookComponent<?>) (Object) this);
 				this.searchBox.setCursorPosition(this.searchBox.getValue().length());
 				this.searchBox.setHighlightPos(0);
 				if (!textInputWasActive) {
@@ -239,6 +266,8 @@ public abstract class RecipeBookComponentMixin {
 				}
 			}
 		}
+
+		return null;
 	}
 
 	// SDL only emits text for a key while text input is on, and focusing the
@@ -281,7 +310,7 @@ public abstract class RecipeBookComponentMixin {
 	@Inject(method = "keyPressed", at = @At("TAIL"))
 	private void reachcrafting$onKeyPressed(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
 		if (!ReachCraftingConfig.get().enabled()) return;
-		if (this.searchBox != null && this.isVisible() && reachcrafting$isSupportedScreen()) {
+		if (this.searchBox != null && this.reachcrafting$isVisible() && reachcrafting$isSupportedScreen()) {
 			if (this.searchBox.isFocused()) {
 				int key = event.key();
 				if (key != InputConstants.KEY_UP && key != InputConstants.KEY_DOWN) {
@@ -289,7 +318,7 @@ public abstract class RecipeBookComponentMixin {
 				}
 			}
 			ReachCraftingConfig.setLastSearchText(this.searchBox.getValue());
-			this.checkSearchStringUpdate();
+			this.checkSearchStringUpdate(this.searchBox.getValue());
 		}
 	}
 
@@ -318,12 +347,12 @@ public abstract class RecipeBookComponentMixin {
 	@Inject(method = "charTyped", at = @At("TAIL"))
 	private void reachcrafting$onCharTyped(CharacterEvent event, CallbackInfoReturnable<Boolean> cir) {
 		if (!ReachCraftingConfig.get().enabled()) return;
-		if (this.searchBox != null && this.isVisible() && reachcrafting$isSupportedScreen()) {
+		if (this.searchBox != null && this.reachcrafting$isVisible() && reachcrafting$isSupportedScreen()) {
 			if (this.searchBox.isFocused()) {
 				reachcrafting$resetSearchHistoryNavigation();
 			}
 			ReachCraftingConfig.setLastSearchText(this.searchBox.getValue());
-			this.checkSearchStringUpdate();
+			this.checkSearchStringUpdate(this.searchBox.getValue());
 		}
 	}
 
@@ -333,7 +362,7 @@ public abstract class RecipeBookComponentMixin {
 	 * so a cycle mid-queue swapped the variant (moss to pale moss): hold the
 	 * clock while a request is queued.
 	 */
-	@Redirect(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;hasControlDown()Z"))
+	@Redirect(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;hasControlDown()Z"))
 	private boolean reachcrafting$holdVariantCycleWhileQueuing(Minecraft minecraft) {
 		if (minecraft.hasControlDown()) {
 			return true;
@@ -342,13 +371,14 @@ public abstract class RecipeBookComponentMixin {
 		return config.enabled() && config.freezeRevolvingWhileQueuing() && ContainerUtils.isInputQueueActive();
 	}
 
-	@Inject(method = "extractRenderState", at = @At("TAIL"))
-	private void reachcrafting$onRender(net.minecraft.client.gui.GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+	// Before the overlay's stratum, so the counts stay under an open overlay.
+	@Inject(method = "extractWidgetRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;nextStratum()V"))
+	private void reachcrafting$onRender(net.minecraft.client.gui.GuiGraphicsExtractor guiGraphics, CallbackInfo ci) {
 		if (!ReachCraftingConfig.get().enabled()) {
 			return;
 		}
 		reachcrafting$pollToggleKeyReleased();
-		if (!this.isVisible()) {
+		if (!this.reachcrafting$isVisible()) {
 			return;
 		}
 
@@ -360,7 +390,7 @@ public abstract class RecipeBookComponentMixin {
 			java.util.List<net.minecraft.client.gui.screens.recipebook.RecipeButton> buttons = ((RecipeBookPageAccessor) page).getButtons();
 			com.reachcrafting.client.RecipeBookChunkedScheduler.noteVisibleButtons(buttons);
 			for (net.minecraft.client.gui.screens.recipebook.RecipeButton button : buttons) {
-				if (button.visible) {
+				if (button.isVisible()) {
 					com.reachcrafting.client.RecipeButtonQueuedCountIndicator.render(guiGraphics, button);
 				}
 			}
@@ -456,7 +486,7 @@ public abstract class RecipeBookComponentMixin {
 			return;
 		}
 
-		if (this.searchBox == null || !this.isVisible() || this.menu == null) {
+		if (this.searchBox == null || !this.reachcrafting$isVisible() || this.menu == null) {
 			return;
 		}
 
@@ -478,7 +508,7 @@ public abstract class RecipeBookComponentMixin {
 		}
 		
 		if (reachcrafting$shouldAutoFocusSearch()) {
-			this.searchBox.setFocused(true);
+			RecipeBookCompat.focusSearch((RecipeBookComponent<?>) (Object) this);
 			this.searchBox.setCursorPosition(this.searchBox.getValue().length());
 			this.searchBox.setHighlightPos(0);
 			com.reachcrafting.client.ReachCraftingModClient.forceNextInventorySearchFocus = false;
@@ -651,7 +681,7 @@ public abstract class RecipeBookComponentMixin {
 	}
 
 	private boolean reachcrafting$toggleCraftabilityAndClearSearch() {
-		if (!this.isVisible()) {
+		if (!this.reachcrafting$isVisible()) {
 			return false;
 		}
 		net.minecraft.client.gui.components.CycleButton<Boolean> filterButton = ((RecipeBookComponentAccessor) this).getFilterButton();
@@ -685,7 +715,7 @@ public abstract class RecipeBookComponentMixin {
 		if (!(this.minecraft.gui.screen() instanceof AbstractContainerScreen<?> containerScreen)) {
 			return false;
 		}
-		Slot hoveredSlot = ((AbstractContainerScreenAccessor) containerScreen).getHoveredSlot();
+		Slot hoveredSlot = RecipeBookCompat.hoveredSlot(containerScreen);
 		return hoveredSlot != null && hoveredSlot.hasItem();
 	}
 
@@ -699,7 +729,7 @@ public abstract class RecipeBookComponentMixin {
 	}
 
 	private boolean reachcrafting$shouldPageWithArrowKey() {
-		if (!this.isVisible() || !reachcrafting$isSupportedScreen()) {
+		if (!this.reachcrafting$isVisible() || !reachcrafting$isSupportedScreen()) {
 			return false;
 		}
 		if (this.searchBox == null) {
