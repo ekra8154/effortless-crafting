@@ -67,7 +67,12 @@ final class RecipeClickExecutor {
 			? ContainerUtils.currentReservedCraftCopies(availableItems.gridStacks()) + requestedClicks
 			: Math.max(requestedClicks, 1);
 
-		boolean allowVariantSwitching = !vanillaShiftClick && (allowNearbyChests || forceDryRun);
+		// An auto craft request (Alt) follows Revolving Craft Handling even
+		// when Dynamic Auto Craft settles on the inventory alone: that choice
+		// is about where materials come from, and it was made by planning
+		// with variants, so the clicked variant may not be the one it found.
+		boolean allowVariantSwitching = autoCraftRequested
+			|| (!vanillaShiftClick && (allowNearbyChests || forceDryRun));
 		String screenKind = screen instanceof InventoryScreen ? "inventory_2x2" : "crafting_table_3x3";
 		RecipeVariantResolver.Selection selectedRecipe = RecipeVariantResolver.resolve(
 			minecraft,
@@ -1000,7 +1005,10 @@ final class RecipeClickExecutor {
 				// counted extraction and reports through onAutoMoveFinished
 				// itself; the blanket auto-move would QUICK_MOVE-craft the
 				// whole staged grid past the scheduled copy count.
-				if (!GridExtractor.isActive()) {
+				// Not one copy can be made: the server answers with a ghost
+				// recipe, no result is coming, and waiting for one would
+				// read as a dropped packet and lower the placement budget.
+				if (!GridExtractor.isActive() && !immediateCraftDeficit.hasMissingIngredients()) {
 					ContainerUtils.scheduleAutoMove(selectedRecipe.displayStack());
 				}
 			}
