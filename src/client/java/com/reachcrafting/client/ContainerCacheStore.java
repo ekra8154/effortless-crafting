@@ -56,9 +56,14 @@ import net.minecraft.world.level.storage.LevelResource;
  * ({@code saves/<world>/effortless-crafting/}), so deleting or copying the
  * world takes its cache with it and two worlds can never share one. A server
  * cannot be written to, so its files live in the game folder
- * ({@code effortless-crafting/container-cache/}), named by address and the
- * hashed seed the server sends: that tells apart the worlds a network serves
- * behind one address.</p>
+ * ({@code effortless-crafting/container-cache/}), named by address; a LAN
+ * game also by the world name the host announces.</p>
+ *
+ * <p>Since 26.4 servers no longer send the hashed seed, which was the only
+ * thing that told apart the worlds a proxy network (BungeeCord, Velocity)
+ * serves behind one address. Behind a proxy the cache is therefore kept for
+ * the session only: nothing is saved or loaded, and every level change
+ * forgets it, since it may be another server of the network.</p>
  *
  * <p>Every file starts with one line of plain text saying what it is, so a
  * player who opens one knows it is a disposable cache, not part of the
@@ -137,6 +142,7 @@ final class ContainerCacheStore {
 		if (client == null) {
 			return;
 		}
+		NetworkNotice.showIfNeeded(client);
 		WorldFiles world = enabled() ? currentWorld(client) : null;
 		if (attached != null && world != null && attached.worldId().equals(world.worldId())) {
 			return;
@@ -154,6 +160,15 @@ final class ContainerCacheStore {
 	 * not inherit the old one's containers.
 	 */
 	static void onLevelChanged(Minecraft client) {
+		if (behindProxy(client)) {
+			// The proxy moved us, or we went through a portal: the two look
+			// the same, and the first may be another world entirely.
+			ReachCraftingMod.diag("[container_store] proxy level_change forget brand='{}'", serverBrand(client));
+			NearbyContainerCache.forgetKeepingSaved();
+			memoryWorldId = null;
+			refresh(client);
+			return;
+		}
 		WorldFiles world = currentWorld(client);
 		if (world == null) {
 			return;
@@ -315,20 +330,22 @@ final class ContainerCacheStore {
 		}
 		ClientPacketListener connection = client.getConnection();
 		ServerData data = connection != null ? connection.getServerData() : null;
-		if (data == null || data.ip == null || client.level == null) {
+		if (data == null || data.ip == null || client.level == null || behindProxy(client)) {
 			return null;
 		}
 		String kind = "server";
 		String address = data.ip.trim().toLowerCase(Locale.ROOT);
+		String worldId;
 		if (data.type() == ServerData.Type.LAN) {
-			// A LAN world opens on a new port every time.
+			// A LAN world opens on a new port every time, and one host can
+			// open any of their worlds: the announcement ("Steve - New
+			// World") names which.
 			kind = "lan";
 			address = withoutPort(address);
+			worldId = kind + ":" + address + ":" + (data.name != null ? data.name.trim() : "");
+		} else {
+			worldId = kind + ":" + address;
 		}
-		// 26.4 servers no longer send the hashed world seed, which used to tell
-		// apart the worlds a network serves behind one address. The address
-		// alone is the identity now.
-		String worldId = kind + ":" + address;
 		String readable = (kind + "_" + address).replaceAll("[^a-zA-Z0-9._-]", "_");
 		if (readable.length() > 48) {
 			readable = readable.substring(0, 48);
@@ -337,6 +354,40 @@ final class ContainerCacheStore {
 		crc.update(worldId.getBytes(StandardCharsets.UTF_8));
 		String name = readable + "-" + String.format(Locale.ROOT, "%08x", crc.getValue()) + "." + CACHE_FILE;
 		return new WorldFiles(worldId, DIRECTORY.resolve(name), DIRECTORY.resolve(name + LOG_SUFFIX));
+	}
+
+	/**
+	 * Whether the server is a proxy network. BungeeCord and its forks
+	 * announce themselves as "BungeeCord (...) <- Paper", Velocity as
+	 * "Paper (Velocity)". A plain server's brand is its own name ("vanilla",
+	 * "Paper", "fabric"), so this never fires on one.
+	 */
+	static boolean behindProxy(Minecraft client) {
+		if (client.hasSingleplayerServer()) {
+			return false;
+		}
+		String brand = serverBrand(client);
+		return brand != null && isProxyBrand(brand);
+	}
+
+	static boolean isProxyBrand(String brand) {
+		String lower = brand.toLowerCase(Locale.ROOT);
+		return brand.contains(" <- ")
+			|| lower.contains("velocity")
+			|| lower.contains("bungeecord")
+			|| lower.contains("waterfall");
+	}
+
+	static String serverBrand(Minecraft client) {
+		ClientPacketListener connection = client.getConnection();
+		return connection != null ? connection.serverBrand() : null;
+	}
+
+	/** The address the player typed, for the one-time network notice. */
+	static String serverAddress(Minecraft client) {
+		ClientPacketListener connection = client.getConnection();
+		ServerData data = connection != null ? connection.getServerData() : null;
+		return data != null && data.ip != null ? data.ip.trim().toLowerCase(Locale.ROOT) : null;
 	}
 
 	private static String withoutPort(String address) {
